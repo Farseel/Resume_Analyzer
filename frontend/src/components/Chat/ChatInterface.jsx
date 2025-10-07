@@ -29,6 +29,8 @@ import {
   Lightbulb
 } from '@mui/icons-material';
 import { useBotContext } from '../BotRouter';
+import { chatAPI } from '../../services/api';
+import toast from 'react-hot-toast';
 
 const ChatInterface = () => {
   const { switchBot } = useBotContext();
@@ -43,6 +45,7 @@ const ChatInterface = () => {
   ]);
   const [inputValue, setInputValue] = useState('');
   const [sending, setSending] = useState(false);
+  const [sessionId, setSessionId] = useState(null);
   const scrollRef = useRef(null);
 
   const botOptions = [
@@ -78,18 +81,36 @@ const ChatInterface = () => {
     }
   ];
 
+  // Initialize chat session
+  useEffect(() => {
+    const initializeSession = async () => {
+      try {
+        const response = await chatAPI.createSession({ type: 'general' });
+        if (response.success) {
+          setSessionId(response.data.sessionId);
+        }
+      } catch (error) {
+        console.error('Failed to create chat session:', error);
+        toast.error('Failed to initialize chat. Please try again.');
+      }
+    };
+
+    initializeSession();
+  }, []);
+
   useEffect(() => {
     if (scrollRef.current) {
       scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
     }
   }, [messages, sending]);
 
-  const handleSendMessage = () => {
-    if (!inputValue.trim()) return;
+  const handleSendMessage = async () => {
+    if (!inputValue.trim() || !sessionId) return;
 
+    const userMessageText = inputValue.trim();
     const newMessage = {
-      id: Date.now(), // Use timestamp for unique ID
-      text: inputValue,
+      id: Date.now(),
+      text: userMessageText,
       sender: 'user',
       timestamp: new Date()
     };
@@ -98,27 +119,51 @@ const ChatInterface = () => {
     setInputValue('');
     setSending(true);
 
-    // Simulate bot response with more varied responses
-    setTimeout(() => {
-      const responses = [
-        "I'd be happy to help you with that! Let me know more details about what you need.",
-        "That's a great question! I can assist you with resume optimization, job search strategies, or interview preparation.",
-        "I understand you're looking for career assistance. Would you like to use one of my specialized tools? Try clicking on the bot chips above!",
-        "Thanks for your message! I can help with ATS scoring, resume building, interview coaching, job finding, or career advice. What interests you most?",
-        "Let me help you with that! You can also try my specialized features using the buttons above for more focused assistance."
-      ];
+    try {
+      // Send message to backend AI service
+      console.log('🚀 Sending message to backend:', { sessionId, message: userMessageText });
       
-      const randomResponse = responses[Math.floor(Math.random() * responses.length)];
+      const response = await chatAPI.sendMessage({
+        sessionId,
+        message: userMessageText,
+        type: 'user'
+      });
+
+      console.log('✅ Backend response:', response);
+
+      if (response.success && response.data.botMessage) {
+        const botResponse = {
+          id: response.data.botMessage.id || Date.now() + 1,
+          text: response.data.botMessage.content,
+          sender: 'bot',
+          timestamp: new Date(response.data.botMessage.timestamp),
+          suggestions: response.data.suggestions
+        };
+        
+        console.log('✅ Adding bot message:', botResponse.text.substring(0, 100));
+        setMessages(prev => [...prev, botResponse]);
+      } else {
+        console.error('❌ Invalid response structure:', response);
+        throw new Error('Invalid response from server');
+      }
+    } catch (error) {
+      console.error('❌ Failed to send message:', error);
+      console.error('❌ Error details:', error.message, error.response);
       
-      const botResponse = {
+      // Fallback error message
+      const errorResponse = {
         id: Date.now() + 1,
-        text: randomResponse,
+        text: "I apologize, but I'm having trouble processing your message right now. Please make sure you're logged in and try again.",
         sender: 'bot',
-        timestamp: new Date()
+        timestamp: new Date(),
+        error: true
       };
-      setMessages(prev => [...prev, botResponse]);
+      
+      setMessages(prev => [...prev, errorResponse]);
+      toast.error('Failed to get AI response. Please try again.');
+    } finally {
       setSending(false);
-    }, 1500);
+    }
   };
 
   const handleKeyPress = (e) => {

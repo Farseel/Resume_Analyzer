@@ -10,14 +10,13 @@ import {
   getATSScore,
   getResumeVersions,
   createResumeVersion,
-  optimizeForJob
+  optimizeForJob,
+  generateATSOptimizedPDF,
+  analyzeUploadedResume
 } from '../controllers/resumeController.js';
-import { verifyToken, subscriptionRateLimit } from '../middleware/index.js';
+import { verifyToken, optionalAuth, subscriptionRateLimit } from '../middleware/index.js';
 
 const router = express.Router();
-
-// Apply authentication to all routes
-router.use(verifyToken);
 
 // Rate limiting based on subscription
 const resumeRateLimits = {
@@ -25,6 +24,13 @@ const resumeRateLimits = {
   pro: { resumes: 25, atsAnalyses: 100 },
   premium: { resumes: -1, atsAnalyses: -1 }
 };
+
+// ATS features - Allow guest access
+router.post('/analyze', optionalAuth, uploadResumeFile, analyzeUploadedResume);
+router.post('/generate-ats-pdf', optionalAuth, uploadResumeFile, generateATSOptimizedPDF);
+
+// Apply authentication to remaining routes
+router.use(verifyToken);
 
 // Resume CRUD routes
 router.post('/', subscriptionRateLimit(resumeRateLimits), createResume);

@@ -222,7 +222,10 @@ export const corsMiddleware = (req, res, next) => {
   const allowedOrigins = [
     'http://localhost:3000',
     'http://localhost:3001',
-    process.env.FRONTEND_URL
+    'http://localhost:5173', // Vite default port
+    process.env.CLIENT_URL,
+    process.env.FRONTEND_URL,
+    process.env.APP_URL
   ].filter(Boolean);
 
   const origin = req.headers.origin;

@@ -3,6 +3,7 @@ import { BrowserRouter as Router } from 'react-router-dom'
 import { ThemeProvider, createTheme } from '@mui/material/styles'
 import { CssBaseline, Box, Typography, Container, AppBar, Toolbar, IconButton, Tooltip, useMediaQuery, Paper } from '@mui/material'
 import { LightMode, DarkMode } from '@mui/icons-material'
+import { Toaster } from 'react-hot-toast'
 import BotRouter from './components/BotRouter'
 import getAppTheme from './theme/theme'
 
@@ -20,6 +21,28 @@ function App() {
   return (
     <ThemeProvider theme={theme}>
       <CssBaseline />
+      <Toaster
+        position="top-right"
+        toastOptions={{
+          duration: 4000,
+          style: {
+            background: theme.palette.mode === 'dark' ? '#1e293b' : '#fff',
+            color: theme.palette.mode === 'dark' ? '#fff' : '#000',
+          },
+          success: {
+            iconTheme: {
+              primary: theme.palette.success.main,
+              secondary: '#fff',
+            },
+          },
+          error: {
+            iconTheme: {
+              primary: theme.palette.error.main,
+              secondary: '#fff',
+            },
+          },
+        }}
+      />
       <Router>
         <AppBar position="sticky" color="transparent" elevation={0} sx={{
           backdropFilter: 'saturate(180%) blur(8px)',

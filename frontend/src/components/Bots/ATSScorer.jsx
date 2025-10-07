@@ -45,6 +45,8 @@ const ATSScorer = () => {
   const [analyzing, setAnalyzing] = useState(false);
   const [results, setResults] = useState(null);
   const [error, setError] = useState('');
+  const [generatingPDF, setGeneratingPDF] = useState(false);
+  const [downloadUrl, setDownloadUrl] = useState(null);
 
   const onDrop = useCallback((acceptedFiles) => {
     const file = acceptedFiles[0];
@@ -77,6 +79,7 @@ const ATSScorer = () => {
 
     setAnalyzing(true);
     setError('');
+    setResults(null);
 
     try {
       const formData = new FormData();
@@ -85,49 +88,91 @@ const ATSScorer = () => {
         formData.append('jobDescription', jobDescription);
       }
 
-      // Simulate API call - replace with actual API endpoint
-      await new Promise(resolve => setTimeout(resolve, 3000));
-      
-      // Mock results - replace with actual API response
-      const mockResults = {
-        overall: 78,
-        breakdown: {
-          keywords: 85,
-          formatting: 72,
-          content: 80,
-          skills: 75
-        },
-        keywordMatches: [
-          { keyword: 'JavaScript', found: true, frequency: 3 },
-          { keyword: 'React', found: true, frequency: 2 },
-          { keyword: 'Node.js', found: true, frequency: 1 },
-          { keyword: 'Python', found: false, frequency: 0 },
-          { keyword: 'AWS', found: false, frequency: 0 }
-        ],
-        suggestions: [
-          'Add more technical keywords from the job description',
-          'Include specific project achievements with metrics',
-          'Use consistent formatting throughout the document',
-          'Add missing skills: Python, AWS, Docker',
-          'Include more action verbs in experience descriptions'
-        ],
-        strengths: [
-          'Good use of technical keywords',
-          'Clear professional experience section',
-          'Proper formatting and structure'
-        ],
-        improvements: [
-          'Missing key technologies mentioned in job description',
-          'Could include more quantifiable achievements',
-          'Education section could be more detailed'
-        ]
-      };
+      console.log('🔍 Analyzing resume with AI...');
 
-      setResults(mockResults);
+      const response = await fetch('http://localhost:5002/api/v1/resumes/analyze', {
+        method: 'POST',
+        body: formData,
+      });
+
+      if (!response.ok) {
+        const errorData = await response.json().catch(() => ({ message: 'Failed to analyze resume' }));
+        throw new window.Error(errorData.message || 'Failed to analyze resume');
+      }
+
+      const data = await response.json();
+      console.log('✅ Analysis complete:', data);
+
+      if (data.success && data.data.analysis) {
+        setResults(data.data.analysis);
+      } else {
+        throw new window.Error('Invalid response format');
+      }
+
     } catch (err) {
-      setError('Failed to analyze resume. Please try again.');
+      console.error('Analysis error:', err);
+      setError(`Failed to analyze resume: ${err.message}`);
     } finally {
       setAnalyzing(false);
+    }
+  };
+
+  const handleGenerateOptimizedPDF = async () => {
+    if (!uploadedFile) {
+      setError('Please upload a resume file');
+      return;
+    }
+
+    setGeneratingPDF(true);
+    setError('');
+    setDownloadUrl(null);
+
+    try {
+      const formData = new FormData();
+      formData.append('resume', uploadedFile);
+      if (jobDescription) {
+        formData.append('jobDescription', jobDescription);
+      }
+
+      console.log('🚀 Generating ATS-optimized PDF...');
+
+      const response = await fetch('http://localhost:5002/api/v1/resumes/generate-ats-pdf', {
+        method: 'POST',
+        body: formData,
+      });
+
+      if (!response.ok) {
+        const errorData = await response.json().catch(() => ({ message: 'Failed to generate PDF' }));
+        throw new window.Error(errorData.message || 'Failed to generate PDF');
+      }
+
+      // Get the PDF blob
+      const blob = await response.blob();
+      const url = window.URL.createObjectURL(blob);
+      
+      setDownloadUrl(url);
+      
+      // Auto-download
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `ats-optimized-resume-${Date.now()}.pdf`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      
+      console.log('✅ ATS-optimized PDF downloaded!');
+      
+      setResults({
+        success: true,
+        message: 'Your ATS-optimized resume has been generated and downloaded!',
+        pdfGenerated: true
+      });
+
+    } catch (err) {
+      console.error('PDF generation error:', err);
+      setError(`Failed to generate PDF: ${err.message}`);
+    } finally {
+      setGeneratingPDF(false);
     }
   };
 
@@ -247,9 +292,21 @@ const ATSScorer = () => {
                   variant="outlined"
                 />
 
-                <Box sx={{ mt: 2, textAlign: 'center' }}>
+                <Box sx={{ mt: 2, textAlign: 'center', display: 'flex', gap: 2, justifyContent: 'center' }}>
                   <Button
                     variant="contained"
+                    size="large"
+                    onClick={handleGenerateOptimizedPDF}
+                    disabled={!uploadedFile || generatingPDF}
+                    startIcon={generatingPDF ? <CircularProgress size={20} /> : <FilePresent />}
+                    sx={{ px: 4 }}
+                    color="success"
+                  >
+                    {generatingPDF ? 'Generating PDF...' : 'Generate ATS-Optimized PDF'}
+                  </Button>
+                  
+                  <Button
+                    variant="outlined"
                     size="large"
                     onClick={handleAnalyze}
                     disabled={!uploadedFile || analyzing}
@@ -264,7 +321,43 @@ const ATSScorer = () => {
           </Grid>
 
           {/* Results Section */}
-          {results && (
+          {results && results.pdfGenerated && (
+            <Grid item xs={12}>
+              <Card>
+                <CardContent>
+                  <Alert severity="success" icon={<CheckCircle />}>
+                    <Typography variant="h6" gutterBottom>
+                      🎉 Success! Your ATS-Optimized Resume is Ready
+                    </Typography>
+                    <Typography variant="body2" gutterBottom>
+                      Your resume has been parsed by AI, optimized for ATS systems, and converted to a professional PDF format.
+                    </Typography>
+                    <Typography variant="body2" sx={{ mt: 2 }}>
+                      ✅ All information extracted from your PDF<br />
+                      ✅ Optimized with relevant keywords<br />
+                      ✅ Formatted for maximum ATS compatibility<br />
+                      ✅ Professional layout and structure
+                      {jobDescription && <><br />✅ Tailored for the specific job description</>}
+                    </Typography>
+                    {downloadUrl && (
+                      <Box sx={{ mt: 2 }}>
+                        <Button
+                          variant="outlined"
+                          startIcon={<FilePresent />}
+                          href={downloadUrl}
+                          download={`ats-optimized-resume-${Date.now()}.pdf`}
+                        >
+                          Download Again
+                        </Button>
+                      </Box>
+                    )}
+                  </Alert>
+                </CardContent>
+              </Card>
+            </Grid>
+          )}
+
+          {results && !results.pdfGenerated && (
             <>
               {/* Overall Score */}
               <Grid item xs={12}>

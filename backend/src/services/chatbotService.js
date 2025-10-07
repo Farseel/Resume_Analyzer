@@ -50,11 +50,14 @@ class ChatbotService {
         }
       };
     } catch (error) {
-      console.error('Chatbot processing error:', error);
+      console.error('❌ Chatbot processing error:', error);
+      console.error('❌ Error stack:', error.stack);
+      console.error('❌ Error message:', error.message);
       return {
         content: "I apologize, but I'm experiencing some technical difficulties. Please try again in a moment.",
         metadata: {
           error: true,
+          errorMessage: error.message,
           chatbotType: sessionContext.sessionType || 'main',
           processingTime: 0
         }

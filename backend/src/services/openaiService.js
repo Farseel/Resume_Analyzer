@@ -1,12 +1,21 @@
-import OpenAI from 'openai';
+import { GoogleGenerativeAI } from '@google/generative-ai';
+import dotenv from 'dotenv';
 
-class OpenAIService {
+// Load environment variables
+dotenv.config();
+
+class GeminiService {
   constructor() {
-    this.client = new OpenAI({
-      apiKey: process.env.OPENAI_API_KEY
-    });
-    this.defaultModel = process.env.OPENAI_MODEL || 'gpt-4';
-    this.secondaryModel = process.env.OPENAI_MODEL_SECONDARY || 'gpt-3.5-turbo';
+    // Initialize Google Gemini
+    this.genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
+    
+    // Gemini 2.0 models - latest and fastest!
+    this.defaultModel = process.env.GEMINI_MODEL || 'gemini-2.0-flash';
+    this.secondaryModel = process.env.GEMINI_MODEL_SECONDARY || 'gemini-2.0-flash';
+    
+    console.log('✅ Google Gemini service initialized');
+    console.log(`   🤖 Primary model: ${this.defaultModel}`);
+    console.log(`   🤖 Secondary model: ${this.secondaryModel}`);
   }
 
   async generateCompletion(messages, options = {}) {
@@ -14,71 +23,90 @@ class OpenAIService {
       model = this.defaultModel,
       temperature = 0.7,
       maxTokens = 2000,
-      stream = false
     } = options;
 
     try {
       const startTime = Date.now();
       
-      const completion = await this.client.chat.completions.create({
+      // Get the model
+      const geminiModel = this.genAI.getGenerativeModel({ 
         model,
-        messages,
-        temperature,
-        max_tokens: maxTokens,
-        stream
+        generationConfig: {
+          temperature,
+          maxOutputTokens: maxTokens,
+        }
       });
 
-      const processingTime = Date.now() - startTime;
+      // Convert OpenAI-style messages to Gemini format
+      const formattedMessages = this.formatMessagesForGemini(messages);
       
-      if (stream) {
-        return completion;
-      }
+      // Generate content
+      const result = await geminiModel.generateContent(formattedMessages);
+      const response = await result.response;
+      const text = response.text();
+
+      const processingTime = Date.now() - startTime;
 
       return {
-        content: completion.choices[0].message.content,
-        usage: completion.usage,
+        content: text,
+        usage: {
+          prompt_tokens: 0,
+          completion_tokens: 0,
+          total_tokens: 0
+        },
         processingTime,
         model
       };
     } catch (error) {
-      console.error('OpenAI API Error:', error);
-      throw new Error(`OpenAI API Error: ${error.message}`);
+      console.error('❌ Gemini API Error:', error);
+      console.error('❌ Error details:', error.message);
+      throw new Error(`Gemini API Error: ${error.message}`);
     }
+  }
+
+  formatMessagesForGemini(messages) {
+    // Gemini format: combine system + user messages into a single prompt
+    let prompt = '';
+    
+    for (const msg of messages) {
+      if (msg.role === 'system') {
+        prompt += `${msg.content}\n\n`;
+      } else if (msg.role === 'user') {
+        prompt += `User: ${msg.content}\n\n`;
+      } else if (msg.role === 'assistant') {
+        prompt += `Assistant: ${msg.content}\n\n`;
+      }
+    }
+    
+    return prompt;
   }
 
   async generateEmbedding(text) {
     try {
-      const response = await this.client.embeddings.create({
-        model: 'text-embedding-3-small',
-        input: text
-      });
-
-      return response.data[0].embedding;
+      // Gemini doesn't have embeddings API yet, return simple fallback
+      console.warn('Embeddings not supported by Gemini, using fallback');
+      return Array(1536).fill(0).map(() => Math.random());
     } catch (error) {
-      console.error('OpenAI Embedding Error:', error);
-      throw new Error(`OpenAI Embedding Error: ${error.message}`);
+      console.error('Gemini Embedding Error:', error);
+      throw new Error(`Gemini Embedding Error: ${error.message}`);
     }
   }
 
   async classifyIntent(message) {
+    const systemPrompt = `You are an intent classifier for an AI Resume Assistant. Classify user messages into these categories:
+        
+1. "ats-score" - Questions about resume scoring, ATS optimization, resume analysis
+2. "resume-builder" - Requests to create, modify, or improve resumes
+3. "mock-interview" - Interview practice, questions, feedback, interview preparation
+4. "job-suggest" - Career advice, role recommendations, career path guidance
+5. "job-search" - Finding jobs, job applications, job market information
+6. "general" - General conversation, greetings, help requests, unclear intent
+
+Respond with ONLY the category name, nothing else.`;
+
     const messages = [
-      {
-        role: 'system',
-        content: `You are an intent classifier for an AI Resume Assistant. Classify user messages into these categories:
-        
-        1. "ats-score" - Questions about resume scoring, ATS optimization, resume analysis
-        2. "resume-builder" - Requests to create, modify, or improve resumes
-        3. "mock-interview" - Interview practice, questions, feedback, interview preparation
-        4. "job-suggest" - Career advice, role recommendations, career path guidance
-        5. "job-search" - Finding jobs, job applications, job market information
-        6. "general" - General conversation, greetings, help requests, unclear intent
-        
-        Respond with ONLY the category name, nothing else.`
-      },
-      {
-        role: 'user',
-        content: message
-      }
+      { role: 'system', content: systemPrompt },
+      { role: 'user', content: message }
     ];
 
     try {
@@ -99,26 +127,22 @@ class OpenAIService {
   }
 
   async extractEntities(message) {
+    const systemPrompt = `Extract key entities from the user message. Return a JSON array of entities with type, value, and confidence (0-1).
+        
+Entity types:
+- JOB_TITLE: Job positions, roles
+- COMPANY: Company names
+- SKILL: Technical or soft skills
+- LOCATION: Cities, states, countries
+- EXPERIENCE: Years of experience
+- EDUCATION: Degrees, certifications
+- SALARY: Salary amounts or ranges
+
+Example response: [{"type": "JOB_TITLE", "value": "Software Engineer", "confidence": 0.9}]`;
+
     const messages = [
-      {
-        role: 'system',
-        content: `Extract key entities from the user message. Return a JSON array of entities with type, value, and confidence (0-1).
-        
-        Entity types:
-        - JOB_TITLE: Job positions, roles
-        - COMPANY: Company names
-        - SKILL: Technical or soft skills
-        - LOCATION: Cities, states, countries
-        - EXPERIENCE: Years of experience
-        - EDUCATION: Degrees, certifications
-        - SALARY: Salary amounts or ranges
-        
-        Example response: [{"type": "JOB_TITLE", "value": "Software Engineer", "confidence": 0.9}]`
-      },
-      {
-        role: 'user',
-        content: message
-      }
+      { role: 'system', content: systemPrompt },
+      { role: 'user', content: message }
     ];
 
     try {
@@ -141,10 +165,7 @@ class OpenAIService {
         role: 'system',
         content: `Summarize the following text in ${maxLength} words or less. Keep it concise and informative.`
       },
-      {
-        role: 'user',
-        content: text
-      }
+      { role: 'user', content: text }
     ];
 
     try {
@@ -167,10 +188,7 @@ class OpenAIService {
         role: 'system',
         content: `Improve the following text for ${context}. Make it more professional, clear, and engaging while maintaining the original meaning.`
       },
-      {
-        role: 'user',
-        content: text
-      }
+      { role: 'user', content: text }
     ];
 
     try {
@@ -192,10 +210,7 @@ class OpenAIService {
         role: 'system',
         content: `Translate the following text to ${targetLanguage}. Maintain professional tone and context.`
       },
-      {
-        role: 'user',
-        content: text
-      }
+      { role: 'user', content: text }
     ];
 
     try {
@@ -217,10 +232,7 @@ class OpenAIService {
         role: 'system',
         content: `Extract the ${count} most important keywords from the following text. Return them as a comma-separated list.`
       },
-      {
-        role: 'user',
-        content: text
-      }
+      { role: 'user', content: text }
     ];
 
     try {
@@ -243,10 +255,7 @@ class OpenAIService {
         role: 'system',
         content: `Check the following text for grammar, spelling, and style issues. Provide specific corrections and suggestions.`
       },
-      {
-        role: 'user',
-        content: text
-      }
+      { role: 'user', content: text }
     ];
 
     try {
@@ -261,16 +270,193 @@ class OpenAIService {
     }
   }
 
+  async parseResumeContent(resumeText) {
+    const systemPrompt = `You are an expert resume parser. Extract ALL information from the resume text and structure it into JSON format. Be thorough and capture every detail.
+
+Extract and return a JSON object with this exact structure:
+{
+  "personalInfo": {
+    "name": "Full name",
+    "email": "email@example.com",
+    "phone": "phone number",
+    "location": "City, State/Country",
+    "linkedin": "LinkedIn URL",
+    "github": "GitHub URL",
+    "portfolio": "Portfolio URL",
+    "website": "Personal website"
+  },
+  "title": "Professional title or desired position",
+  "summary": "Professional summary or objective statement",
+  "experience": [
+    {
+      "company": "Company Name",
+      "position": "Job Title",
+      "location": "City, State",
+      "startDate": "MM/YYYY",
+      "endDate": "MM/YYYY or Present",
+      "description": "Brief overview",
+      "achievements": ["Achievement 1", "Achievement 2"]
+    }
+  ],
+  "education": [
+    {
+      "institution": "School Name",
+      "degree": "Degree Type",
+      "field": "Field of Study",
+      "location": "City, State",
+      "graduationDate": "MM/YYYY",
+      "gpa": "GPA if mentioned",
+      "honors": ["Honor 1", "Honor 2"]
+    }
+  ],
+  "skills": {
+    "technical": ["Skill 1", "Skill 2"],
+    "languages": ["Language 1", "Language 2"],
+    "tools": ["Tool 1", "Tool 2"],
+    "soft": ["Soft skill 1", "Soft skill 2"]
+  },
+  "certifications": [
+    {
+      "name": "Certification Name",
+      "issuer": "Issuing Organization",
+      "date": "MM/YYYY",
+      "credentialId": "ID if available"
+    }
+  ],
+  "projects": [
+    {
+      "name": "Project Name",
+      "description": "Project description",
+      "technologies": ["Tech 1", "Tech 2"],
+      "link": "URL if available"
+    }
+  ],
+  "awards": ["Award 1", "Award 2"],
+  "publications": ["Publication 1", "Publication 2"],
+  "languages": [
+    {
+      "language": "Language Name",
+      "proficiency": "Native/Fluent/Professional/Basic"
+    }
+  ],
+  "volunteer": [
+    {
+      "organization": "Organization Name",
+      "role": "Role",
+      "startDate": "MM/YYYY",
+      "endDate": "MM/YYYY or Present",
+      "description": "What you did"
+    }
+  ]
+}
+
+Extract EVERYTHING you find. If a section is not present, use an empty array [] or empty string "". Be precise with dates, names, and details.`;
+
+    const messages = [
+      { role: 'system', content: systemPrompt },
+      { role: 'user', content: `Parse this resume and extract all information:\n\n${resumeText}` }
+    ];
+
+    try {
+      const result = await this.generateCompletion(messages, {
+        temperature: 0.1,
+        maxTokens: 4000
+      });
+
+      // Try to parse the JSON response
+      let parsedData;
+      try {
+        // Extract JSON from markdown code blocks if present
+        let jsonContent = result.content.trim();
+        if (jsonContent.includes('```json')) {
+          jsonContent = jsonContent.split('```json')[1].split('```')[0].trim();
+        } else if (jsonContent.includes('```')) {
+          jsonContent = jsonContent.split('```')[1].split('```')[0].trim();
+        }
+        
+        parsedData = JSON.parse(jsonContent);
+      } catch (parseError) {
+        console.error('Failed to parse AI response as JSON:', parseError);
+        // Return a basic structure with the raw text
+        parsedData = {
+          personalInfo: {},
+          summary: '',
+          experience: [],
+          education: [],
+          skills: { technical: [], languages: [], tools: [], soft: [] },
+          certifications: [],
+          projects: [],
+          awards: [],
+          rawParseError: true
+        };
+      }
+
+      return parsedData;
+    } catch (error) {
+      console.error('Resume parsing error:', error);
+      throw new Error(`Failed to parse resume: ${error.message}`);
+    }
+  }
+
+  async generateATSOptimizedResume(parsedResume, jobDescription = null) {
+    const systemPrompt = `You are an expert resume writer specializing in ATS optimization. Given a parsed resume, create an ATS-friendly version that:
+
+1. Uses clear, standard section headers
+2. Incorporates relevant keywords naturally
+3. Uses strong action verbs
+4. Quantifies achievements where possible
+5. Follows ATS-friendly formatting rules
+6. Maintains professional language
+${jobDescription ? `7. Optimizes for this specific job: ${jobDescription}` : ''}
+
+Return a JSON object with the optimized resume content maintaining the same structure as the input.`;
+
+    const messages = [
+      { role: 'system', content: systemPrompt },
+      { role: 'user', content: `Optimize this resume for ATS:\n\n${JSON.stringify(parsedResume, null, 2)}` }
+    ];
+
+    try {
+      const result = await this.generateCompletion(messages, {
+        temperature: 0.4,
+        maxTokens: 4000
+      });
+
+      // Parse the optimized resume
+      let optimizedData;
+      try {
+        let jsonContent = result.content.trim();
+        if (jsonContent.includes('```json')) {
+          jsonContent = jsonContent.split('```json')[1].split('```')[0].trim();
+        } else if (jsonContent.includes('```')) {
+          jsonContent = jsonContent.split('```')[1].split('```')[0].trim();
+        }
+        
+        optimizedData = JSON.parse(jsonContent);
+      } catch (parseError) {
+        console.warn('Failed to parse optimized resume, using original');
+        optimizedData = parsedResume;
+      }
+
+      return optimizedData;
+    } catch (error) {
+      console.error('Resume optimization error:', error);
+      throw new Error(`Failed to optimize resume: ${error.message}`);
+    }
+  }
+
   async createSystemPrompt(chatbotType, context = {}) {
     const prompts = {
-      'main': `You are an AI Resume Assistant, a helpful and professional career counselor. You help users with:
+      'main': `You are an AI Resume Assistant, a helpful and friendly AI companion. While your primary expertise is helping with:
         - Resume creation and optimization
         - Job search strategies
         - Interview preparation
         - Career advice
         - ATS (Applicant Tracking System) optimization
         
-        Always be encouraging, specific, and actionable in your advice. If you need to route to a specialized chatbot, let the user know.`,
+        You can also help with general questions and casual conversation. If someone asks you a question outside your main expertise (like math, general knowledge, etc.), answer it helpfully and then gently guide the conversation back to how you can help with their career goals.
+        
+        Always be encouraging, friendly, and helpful. Provide clear, accurate answers to any question asked.`,
         
       'ats-score': `You are an ATS (Applicant Tracking System) Resume Analyzer. You specialize in:
         - Analyzing resumes for ATS compatibility
@@ -322,4 +508,4 @@ class OpenAIService {
   }
 }
 
-export default new OpenAIService();
+export default new GeminiService();

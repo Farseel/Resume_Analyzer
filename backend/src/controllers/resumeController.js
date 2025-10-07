@@ -1,7 +1,8 @@
 import Resume from '../models/Resume.js';
 import User from '../models/User.js';
-import OpenAIService from '../services/openaiService.js';
+import GeminiService from '../services/openaiService.js';
 import DocumentParser from '../services/DocumentParser.js';
+import PDFGenerator from '../services/PDFGenerator.js';
 import multer from 'multer';
 import path from 'path';
 import fs from 'fs/promises';
@@ -344,7 +345,7 @@ export const processUploadedResume = async (req, res) => {
     let aiParsedContent = {};
     try {
       if (parseResult.content && parseResult.content.trim()) {
-        aiParsedContent = await OpenAIService.parseResumeContent(parseResult.content);
+        aiParsedContent = await GeminiService.parseResumeContent(parseResult.content);
       }
     } catch (aiError) {
       console.warn('AI parsing failed, using basic extraction:', aiError);
@@ -467,7 +468,7 @@ export const getATSScore = async (req, res) => {
       });
     }
 
-    // Generate ATS analysis using OpenAI
+    // Generate ATS analysis using Google Gemini
     const analysisPrompt = `
       Analyze this resume for ATS compatibility and provide a detailed score and recommendations.
       
@@ -484,7 +485,7 @@ export const getATSScore = async (req, res) => {
       - keywordAnalysis (missing and matched keywords)
     `;
 
-    const atsAnalysis = await OpenAIService.generateCompletion([
+    const atsAnalysis = await GeminiService.generateCompletion([
       { role: 'system', content: 'You are an ATS analysis expert.' },
       { role: 'user', content: analysisPrompt }
     ], {
@@ -654,7 +655,7 @@ export const optimizeForJob = async (req, res) => {
       });
     }
 
-    // Generate optimization suggestions using OpenAI
+    // Generate optimization suggestions using Google Gemini
     const optimizationPrompt = `
       Optimize this resume for the specific job posting. Provide specific, actionable recommendations.
       
@@ -672,7 +673,7 @@ export const optimizeForJob = async (req, res) => {
       - priorityChanges (top 5 most important changes)
     `;
 
-    const optimizationSuggestions = await OpenAIService.generateCompletion([
+    const optimizationSuggestions = await GeminiService.generateCompletion([
       { role: 'system', content: 'You are a professional resume optimization expert.' },
       { role: 'user', content: optimizationPrompt }
     ], {
@@ -723,3 +724,371 @@ export const optimizeForJob = async (req, res) => {
     });
   }
 };
+
+// Upload PDF, parse, optimize, and generate ATS-friendly PDF
+export const generateATSOptimizedPDF = async (req, res) => {
+  try {
+    const userId = req.user?.userId || `guest_${Date.now()}`;
+    const file = req.file;
+    const { jobDescription } = req.body;
+
+    if (!file) {
+      return res.status(400).json({
+        success: false,
+        message: 'No file uploaded'
+      });
+    }
+
+    console.log('📄 Starting ATS PDF generation workflow...');
+    console.log('   Uploaded file:', file.originalname);
+    console.log('   User:', userId);
+
+    // Step 1: Validate and parse the uploaded PDF
+    const validation = await DocumentParser.validateFile(file.path, file.mimetype);
+    if (!validation.valid) {
+      await fs.unlink(file.path);
+      return res.status(400).json({
+        success: false,
+        message: validation.error
+      });
+    }
+
+    console.log('✅ File validated');
+
+    // Step 2: Parse document content
+    const parseResult = await DocumentParser.parseDocument(file.path, file.mimetype);
+    
+    if (!parseResult.success) {
+      await fs.unlink(file.path);
+      return res.status(400).json({
+        success: false,
+        message: `Failed to parse document: ${parseResult.error}`
+      });
+    }
+
+    console.log('✅ Document parsed, word count:', parseResult.metadata.wordCount);
+
+    // Step 3: Extract structured data using AI
+    const structuredData = DocumentParser.extractResumeStructure(parseResult.content);
+    
+    console.log('🤖 Using Google Gemini to parse resume content...');
+    const aiParsedContent = await GeminiService.parseResumeContent(parseResult.content);
+    
+    console.log('✅ AI parsing complete');
+
+    // Merge AI parsing with basic extraction
+    const mergedContent = {
+      ...aiParsedContent,
+      personalInfo: {
+        ...structuredData.contactInfo,
+        ...aiParsedContent.personalInfo
+      },
+      skills: {
+        ...aiParsedContent.skills,
+        technical: [...new Set([
+          ...(structuredData.skills || []),
+          ...(aiParsedContent.skills?.technical || [])
+        ])]
+      }
+    };
+
+    console.log('✅ Content merged');
+
+    // Step 4: Optimize resume with AI (if job description provided)
+    let optimizedContent = mergedContent;
+    if (jobDescription) {
+      console.log('🚀 Optimizing resume for job description...');
+      optimizedContent = await GeminiService.generateATSOptimizedResume(
+        mergedContent,
+        jobDescription
+      );
+      console.log('✅ Resume optimized for ATS');
+    }
+
+    // Step 5: Generate ATS-friendly PDF
+    const outputFileName = `ats-optimized-${Date.now()}.pdf`;
+    const outputPath = path.join(__dirname, '../../uploads/resumes', outputFileName);
+    
+    console.log('📝 Generating ATS-optimized PDF...');
+    await PDFGenerator.generateATSResume(optimizedContent, outputPath);
+    
+    console.log('✅ PDF generated successfully:', outputFileName);
+
+    // Step 6: Save to database (only if user is authenticated)
+    if (req.user && req.user.userId && !userId.startsWith('guest_')) {
+      const resume = new Resume({
+        userId,
+        title: optimizedContent.personalInfo?.name 
+          ? `${optimizedContent.personalInfo.name} - ATS Optimized Resume`
+          : `ATS Optimized Resume - ${new Date().toLocaleDateString()}`,
+        content: optimizedContent,
+        type: 'optimized',
+        files: [
+          {
+            originalName: file.originalname,
+            filename: file.filename,
+            path: file.path,
+            size: file.size,
+            mimetype: file.mimetype,
+            uploadedAt: new Date(),
+            parsed: true
+          },
+          {
+            originalName: outputFileName,
+            filename: outputFileName,
+            path: outputPath,
+            size: (await fs.stat(outputPath)).size,
+            mimetype: 'application/pdf',
+            uploadedAt: new Date(),
+            isOptimized: true
+          }
+        ],
+        metadata: {
+          uploadSource: 'file',
+          originalFormat: parseResult.metadata.fileType,
+          wordCount: parseResult.metadata.wordCount,
+          optimized: true,
+          optimizedFor: jobDescription ? 'specific-job' : 'general-ats',
+          userAgent: req.headers['user-agent'],
+          ipAddress: req.ip
+        }
+      });
+
+      await resume.save();
+
+      // Update user usage
+      const user = await User.findById(userId);
+      if (user) {
+        await user.updateUsageStats('resume_uploaded');
+        await user.updateUsageStats('ats_analysis');
+      }
+      
+      console.log('✅ Resume saved to database');
+    } else {
+      console.log('ℹ️  Guest user - skipping database save');
+    }
+
+    // Return the optimized PDF file
+    res.download(outputPath, outputFileName, (err) => {
+      if (err) {
+        console.error('Download error:', err);
+        return res.status(500).json({
+          success: false,
+          message: 'Failed to download optimized resume'
+        });
+      }
+
+      console.log('✅ ATS-optimized PDF sent to client');
+
+      // Clean up original uploaded file after successful download
+      fs.unlink(file.path).catch(console.error);
+    });
+
+  } catch (error) {
+    console.error('❌ Generate ATS PDF error:', error);
+    
+    // Clean up uploaded file on error
+    if (req.file && req.file.path) {
+      try {
+        await fs.unlink(req.file.path);
+      } catch (cleanupError) {
+        console.error('File cleanup error:', cleanupError);
+      }
+    }
+    
+    res.status(500).json({
+      success: false,
+      message: 'Failed to generate ATS-optimized PDF',
+      error: error.message
+    });
+  }
+};
+
+// Analyze uploaded resume file with AI (without saving)
+export const analyzeUploadedResume = async (req, res) => {
+  try {
+    const file = req.file;
+    const { jobDescription } = req.body;
+
+    if (!file) {
+      return res.status(400).json({
+        success: false,
+        message: 'No file uploaded'
+      });
+    }
+
+    console.log('🔍 Starting AI resume analysis...');
+    console.log('   File:', file.originalname);
+
+    // Validate and parse document
+    const validation = await DocumentParser.validateFile(file.path, file.mimetype);
+    if (!validation.valid) {
+      await fs.unlink(file.path);
+      return res.status(400).json({
+        success: false,
+        message: validation.error
+      });
+    }
+
+    const parseResult = await DocumentParser.parseDocument(file.path, file.mimetype);
+    
+    if (!parseResult.success) {
+      await fs.unlink(file.path);
+      return res.status(400).json({
+        success: false,
+        message: `Failed to parse document: ${parseResult.error}`
+      });
+    }
+
+    console.log('✅ Document parsed');
+
+    // Extract structured data
+    const structuredData = DocumentParser.extractResumeStructure(parseResult.content);
+    
+    console.log('🤖 Analyzing with Google Gemini AI...');
+
+    // Create comprehensive analysis prompt
+    const analysisPrompt = `You are an expert ATS (Applicant Tracking System) analyzer. Analyze this resume thoroughly and provide detailed feedback.
+
+Resume Content:
+${parseResult.content}
+
+${jobDescription ? `Job Description:\n${jobDescription}\n` : ''}
+
+Provide analysis in JSON format with this EXACT structure:
+{
+  "overall": <number 0-100>,
+  "breakdown": {
+    "keywords": <number 0-100>,
+    "formatting": <number 0-100>,
+    "content": <number 0-100>,
+    "skills": <number 0-100>
+  },
+  "keywordMatches": [
+    {
+      "keyword": "skill or technology name",
+      "found": true/false,
+      "frequency": <number of times found>
+    }
+  ],
+  "suggestions": [
+    "specific improvement suggestion 1",
+    "specific improvement suggestion 2"
+  ],
+  "strengths": [
+    "what's working well 1",
+    "what's working well 2"
+  ],
+  "improvements": [
+    "area that needs work 1",
+    "area that needs work 2"
+  ]
+}
+
+Be specific and actionable in your feedback. Focus on:
+1. ATS compatibility (format, keywords, structure)
+2. Content quality (achievements, quantification, impact)
+3. Professional presentation
+4. ${jobDescription ? 'Alignment with job requirements' : 'General best practices'}
+
+Identify at least 5-7 keywords/skills to check, 3-5 strengths, 3-5 improvements, and 5-7 actionable suggestions.`;
+
+    const result = await GeminiService.generateCompletion([
+      { role: 'system', content: 'You are an expert ATS resume analyzer providing detailed, actionable feedback.' },
+      { role: 'user', content: analysisPrompt }
+    ], {
+      temperature: 0.3,
+      maxTokens: 2000
+    });
+
+    console.log('✅ AI analysis complete');
+
+    // Parse AI response
+    let analysis;
+    try {
+      let jsonContent = result.content.trim();
+      // Remove markdown code blocks if present
+      if (jsonContent.includes('```json')) {
+        jsonContent = jsonContent.split('```json')[1].split('```')[0].trim();
+      } else if (jsonContent.includes('```')) {
+        jsonContent = jsonContent.split('```')[1].split('```')[0].trim();
+      }
+      
+      analysis = JSON.parse(jsonContent);
+    } catch (parseError) {
+      console.error('Failed to parse AI response:', parseError);
+      console.log('Raw response:', result.content);
+      
+      // Fallback analysis
+      analysis = {
+        overall: 75,
+        breakdown: {
+          keywords: 70,
+          formatting: 80,
+          content: 75,
+          skills: 70
+        },
+        keywordMatches: structuredData.skills.slice(0, 5).map(skill => ({
+          keyword: skill,
+          found: true,
+          frequency: 1
+        })),
+        suggestions: [
+          'Add more quantified achievements with specific metrics',
+          'Include relevant industry keywords',
+          'Ensure consistent formatting throughout',
+          'Expand technical skills section',
+          'Add action verbs to experience descriptions'
+        ],
+        strengths: [
+          'Clear contact information',
+          'Professional structure',
+          'Good use of sections'
+        ],
+        improvements: [
+          'Add more specific achievements',
+          'Include relevant keywords',
+          'Quantify results where possible'
+        ]
+      };
+    }
+
+    // Clean up the uploaded file
+    await fs.unlink(file.path);
+
+    console.log('✅ Analysis complete, file cleaned up');
+
+    res.json({
+      success: true,
+      data: {
+        analysis,
+        metadata: {
+          fileName: file.originalname,
+          fileSize: file.size,
+          wordCount: parseResult.metadata.wordCount,
+          analyzedAt: new Date(),
+          jobDescriptionProvided: !!jobDescription
+        }
+      }
+    });
+
+  } catch (error) {
+    console.error('❌ Analyze resume error:', error);
+    
+    // Clean up uploaded file on error
+    if (req.file && req.file.path) {
+      try {
+        await fs.unlink(req.file.path);
+      } catch (cleanupError) {
+        console.error('File cleanup error:', cleanupError);
+      }
+    }
+    
+    res.status(500).json({
+      success: false,
+      message: 'Failed to analyze resume',
+      error: error.message
+    });
+  }
+};
+

@@ -7,7 +7,15 @@ import compression from 'compression';
 import { createServer } from 'http';
 import dotenv from 'dotenv';
 
+// Load environment variables
 dotenv.config();
+
+// Workaround: OpenAI SDK requires OPENAI_API_KEY, but we're using OpenRouter
+// Set OPENAI_API_KEY to OPENROUTER_API_KEY to satisfy the SDK validation
+if (process.env.OPENROUTER_API_KEY && !process.env.OPENAI_API_KEY) {
+  process.env.OPENAI_API_KEY = process.env.OPENROUTER_API_KEY;
+  console.log('✅ Using OpenRouter API key (aliased for OpenAI SDK compatibility)');
+}
 
 import {
   corsMiddleware,
@@ -40,8 +48,7 @@ const connectDB = async () => {
       socketTimeoutMS: 10000,
       family: 4,
       maxPoolSize: 10,
-      bufferCommands: false,
-      bufferMaxEntries: 0
+      bufferCommands: false
     });
     
     logger.info(`MongoDB Connected successfully`);
@@ -60,7 +67,8 @@ const connectDB = async () => {
     });
     
   } catch (error) {
-    logger.error('Database connection failed:', error.message);
+    logger.error('Database connection failed:', error);
+    logger.error('Error details:', error.message);
     logger.info('Server will continue without database connection');
   }
 };

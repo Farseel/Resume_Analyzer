@@ -60,7 +60,10 @@ export const authAPI = {
 };
 
 export const chatAPI = {
-  sendMessage: (data) => api.post('/chat/message', data),
+  sendMessage: (data) => {
+    const { sessionId, ...messageData } = data;
+    return api.post(`/chat/sessions/${sessionId}/messages`, messageData);
+  },
   getSessions: (params) => api.get('/chat/sessions', { params }),
   createSession: (data) => api.post('/chat/sessions', data),
   getSession: (id) => api.get(`/chat/sessions/${id}`),

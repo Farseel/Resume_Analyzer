@@ -28,8 +28,12 @@ services:
     environment:
       NODE_ENV: production
       MONGODB_URI: mongodb://admin:password@mongodb:27017/ai-resume-assistant?authSource=admin
-      JWT_SECRET: your-super-secret-jwt-key-here
-      OPENAI_API_KEY: your-openai-api-key-here
+      JWT_SECRET: your-jwt-secret-change-this-in-production
+      JWT_EXPIRE: 7d
+      OPENROUTER_API_KEY: your-openrouter-api-key-here
+      OPENROUTER_MODEL: meta-llama/llama-3.1-8b-instruct:free
+      OPENROUTER_MODEL_SECONDARY: google/gemma-2-9b-it:free
+      APP_URL: http://localhost:5173
       RAPIDAPI_KEY: your-rapidapi-key-here
     depends_on:
       - mongodb

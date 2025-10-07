@@ -17,6 +17,7 @@ import ResumeBuilder from './Bots/ResumeBuilder';
 import InterviewCoach from './Bots/InterviewCoach';
 import JobFinder from './Bots/JobFinder';
 import CareerAdvisor from './Bots/CareerAdvisor';
+import ChatInterface from './Chat/ChatInterface'; // Import the real ChatInterface
 
 // Create context for bot management
 const BotContext = createContext();
@@ -342,7 +343,7 @@ const BotRouter = () => {
         overflow: 'hidden'
       }}>
         {activeBot === 'main' ? (
-          <SimpleChatInterface />
+          <ChatInterface />
         ) : activeBot === 'ats-scorer' ? (
           <ATSScorer />
         ) : activeBot === 'resume-builder' ? (

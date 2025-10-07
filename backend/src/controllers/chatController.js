@@ -7,38 +7,60 @@ import User from '../models/User.js';
 export const createChatSession = async (req, res) => {
   try {
     const userId = req.user.userId;
+    const isGuest = req.user.isGuest || false;
     const { type = 'general', metadata = {} } = req.body;
 
-    // Check user's usage limits
-    const user = await User.findById(userId);
-    if (!user) {
-      return res.status(404).json({
-        success: false,
-        message: 'User not found'
-      });
-    }
-
-    // Check if user has exceeded monthly limits
-    const currentMonth = new Date().getMonth();
-    const currentYear = new Date().getFullYear();
-    const monthlyUsage = user.usage.monthly.find(
-      m => m.month === currentMonth && m.year === currentYear
-    );
-
-    const planLimits = {
-      free: { chats: 50, messages: 500 },
-      pro: { chats: 500, messages: 5000 },
-      premium: { chats: -1, messages: -1 } // unlimited
+    // For guest users, skip user lookup and usage checks
+    let userProfile = {
+      firstName: 'Guest',
+      preferences: {},
+      subscription: 'free'
     };
 
-    const userPlan = user.subscription.plan;
-    const limits = planLimits[userPlan];
+    if (!isGuest) {
+      try {
+        // Check user's usage limits
+        const user = await User.findById(userId);
+        if (!user) {
+          return res.status(404).json({
+            success: false,
+            message: 'User not found'
+          });
+        }
 
-    if (limits.chats !== -1 && monthlyUsage && monthlyUsage.chatsCreated >= limits.chats) {
-      return res.status(403).json({
-        success: false,
-        message: `Monthly chat limit reached for ${userPlan} plan. Please upgrade for more chats.`
-      });
+        // Check if user has exceeded monthly limits
+        const currentMonth = new Date().getMonth();
+        const currentYear = new Date().getFullYear();
+        const monthlyUsage = user.usage.monthly.find(
+          m => m.month === currentMonth && m.year === currentYear
+        );
+
+        const planLimits = {
+          free: { chats: 50, messages: 500 },
+          pro: { chats: 500, messages: 5000 },
+          premium: { chats: -1, messages: -1 } // unlimited
+        };
+
+        const userPlan = user.subscription.plan;
+        const limits = planLimits[userPlan];
+
+        if (limits.chats !== -1 && monthlyUsage && monthlyUsage.chatsCreated >= limits.chats) {
+          return res.status(403).json({
+            success: false,
+            message: `Monthly chat limit reached for ${userPlan} plan. Please upgrade for more chats.`
+          });
+        }
+
+        userProfile = {
+          firstName: user.profile?.firstName,
+          lastName: user.profile?.lastName,
+          preferences: user.profile?.preferences,
+          subscription: user.subscription?.plan
+        };
+      } catch (userError) {
+        console.error('User lookup error:', userError);
+        // Continue as guest if user lookup fails
+      }
     }
 
     // Create new chat session
@@ -48,22 +70,28 @@ export const createChatSession = async (req, res) => {
       metadata: {
         userAgent: req.headers['user-agent'],
         ipAddress: req.ip,
+        isGuest,
         ...metadata
       },
       context: {
-        userProfile: {
-          firstName: user.profile.firstName,
-          lastName: user.profile.lastName,
-          preferences: user.profile.preferences,
-          subscription: user.subscription.plan
-        }
+        userProfile
       }
     });
 
     await chatSession.save();
 
-    // Update user usage
-    await user.updateUsageStats('chat_created');
+    // Update user usage only for non-guest users
+    if (!isGuest) {
+      try {
+        const user = await User.findById(userId);
+        if (user) {
+          await user.updateUsageStats('chat_created');
+        }
+      } catch (updateError) {
+        console.error('Usage update error:', updateError);
+        // Continue even if usage update fails
+      }
+    }
 
     res.status(201).json({
       success: true,
@@ -79,7 +107,8 @@ export const createChatSession = async (req, res) => {
     console.error('Create chat session error:', error);
     res.status(500).json({
       success: false,
-      message: 'Failed to create chat session'
+      message: 'Failed to create chat session',
+      error: process.env.NODE_ENV === 'development' ? error.message : undefined
     });
   }
 };
@@ -90,6 +119,7 @@ export const sendMessage = async (req, res) => {
     const { sessionId } = req.params;
     const { message, type = 'user' } = req.body;
     const userId = req.user.userId;
+    const isGuest = req.user.isGuest || false;
 
     if (!message || !message.trim()) {
       return res.status(400).json({
@@ -98,11 +128,10 @@ export const sendMessage = async (req, res) => {
       });
     }
 
-    // Find chat session
-    const chatSession = await ChatSession.findOne({
-      _id: sessionId,
-      userId
-    });
+    // Find chat session - for guest users, only check _id, for real users check both
+    const chatSession = await ChatSession.findOne(
+      isGuest ? { _id: sessionId } : { _id: sessionId, userId }
+    );
 
     if (!chatSession) {
       return res.status(404).json({
@@ -111,28 +140,37 @@ export const sendMessage = async (req, res) => {
       });
     }
 
-    // Check user's message limits
-    const user = await User.findById(userId);
-    const currentMonth = new Date().getMonth();
-    const currentYear = new Date().getFullYear();
-    const monthlyUsage = user.usage.monthly.find(
-      m => m.month === currentMonth && m.year === currentYear
-    );
+    // Check user's message limits only for non-guest users
+    if (!isGuest) {
+      try {
+        const user = await User.findById(userId);
+        if (user && user.usage && user.usage.monthly) {
+          const currentMonth = new Date().getMonth();
+          const currentYear = new Date().getFullYear();
+          const monthlyUsage = user.usage.monthly.find(
+            m => m.month === currentMonth && m.year === currentYear
+          );
 
-    const planLimits = {
-      free: { messages: 500 },
-      pro: { messages: 5000 },
-      premium: { messages: -1 }
-    };
+          const planLimits = {
+            free: { messages: 500 },
+            pro: { messages: 5000 },
+            premium: { messages: -1 }
+          };
 
-    const userPlan = user.subscription.plan;
-    const limits = planLimits[userPlan];
+          const userPlan = user.subscription?.plan || 'free';
+          const limits = planLimits[userPlan];
 
-    if (limits.messages !== -1 && monthlyUsage && monthlyUsage.messagesProcessed >= limits.messages) {
-      return res.status(403).json({
-        success: false,
-        message: `Monthly message limit reached for ${userPlan} plan. Please upgrade for more messages.`
-      });
+          if (limits.messages !== -1 && monthlyUsage && monthlyUsage.messagesProcessed >= limits.messages) {
+            return res.status(403).json({
+              success: false,
+              message: `Monthly message limit reached for ${userPlan} plan. Please upgrade for more messages.`
+            });
+          }
+        }
+      } catch (userError) {
+        console.error('User limits check error:', userError);
+        // Continue even if user check fails
+      }
     }
 
     // Add user message to session
@@ -203,8 +241,13 @@ export const sendMessage = async (req, res) => {
 
     await chatSession.save();
 
-    // Update user usage
-    await user.updateUsageStats('message_processed');
+    // Update user usage only for non-guest users
+    if (!isGuest) {
+      const user = await User.findById(userId);
+      if (user) {
+        await user.updateUsageStats('message_processed');
+      }
+    }
 
     // Send real-time notification for the bot response
     SocketIOService.sendNotification(userId, {

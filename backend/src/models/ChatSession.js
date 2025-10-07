@@ -1,6 +1,10 @@
 import mongoose from 'mongoose';
 
 const messageSchema = new mongoose.Schema({
+  _id: {
+    type: mongoose.Schema.Types.Mixed, // Allow both ObjectId and String for custom IDs
+    default: () => new mongoose.Types.ObjectId()
+  },
   role: { 
     type: String, 
     enum: ['user', 'assistant', 'system'], 
@@ -56,8 +60,7 @@ const messageSchema = new mongoose.Schema({
 
 const chatSessionSchema = new mongoose.Schema({
   userId: { 
-    type: mongoose.Schema.Types.ObjectId, 
-    ref: 'User', 
+    type: mongoose.Schema.Types.Mixed, // Allow both ObjectId and String for guest users
     required: [true, 'User ID is required']
   },
   sessionType: { 
@@ -187,7 +190,11 @@ const chatSessionSchema = new mongoose.Schema({
       min: 0,
       max: 100,
       default: 0
-    }
+    },
+    intents: [{
+      intent: String,
+      count: { type: Number, default: 1 }
+    }]
   },
   expiresAt: {
     type: Date,

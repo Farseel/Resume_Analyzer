@@ -84,12 +84,14 @@ The application features a sophisticated multi-bot architecture where a main orc
 #### Backend Architecture
 - **Node.js + Express.js**: RESTful API with robust middleware
 - **MongoDB + Mongoose**: Document database with advanced schemas
-- **OpenAI GPT-4**: Advanced AI integration for multiple specialized bots
+- **OpenRouter AI**: Access to multiple AI models (Llama 3.1, Gemma 2, etc.) with FREE tier available
 - **Socket.io**: Real-time bidirectional communication
 - **JWT Authentication**: Secure token-based authentication with refresh tokens
 - **Redis**: Caching layer for improved performance
 - **Winston**: Comprehensive logging and monitoring
 - **Rate Limiting**: API protection and abuse prevention
+
+> **🎉 Now Using OpenRouter!** This project uses OpenRouter instead of OpenAI, giving you access to FREE AI models like Meta's Llama 3.1 and Google's Gemma 2. See [OPENROUTER_SETUP.md](OPENROUTER_SETUP.md) for setup instructions.
 
 #### Frontend Architecture
 - **React 18**: Modern React with hooks and context
@@ -112,7 +114,7 @@ The application features a sophisticated multi-bot architecture where a main orc
 - Node.js (v18+)
 - MongoDB (v6+)
 - npm or yarn
-- OpenAI API key
+- **OpenRouter API key** (Free tier available! See [OPENROUTER_SETUP.md](OPENROUTER_SETUP.md))
 - LinkedIn API credentials (optional)
 
 ### 1. Clone and Setup
@@ -147,10 +149,12 @@ JWT_REFRESH_SECRET=your-refresh-secret-key-here
 JWT_EXPIRE=24h
 JWT_REFRESH_EXPIRE=7d
 
-# OpenAI Configuration
-OPENAI_API_KEY=your-openai-api-key-here
-OPENAI_MODEL=gpt-4
-OPENAI_MAX_TOKENS=2000
+# OpenRouter Configuration (FREE Models Available!)
+OPENROUTER_API_KEY=your-openrouter-api-key-here
+OPENROUTER_MODEL=meta-llama/llama-3.1-8b-instruct:free
+OPENROUTER_MODEL_SECONDARY=google/gemma-2-9b-it:free
+OPENROUTER_MAX_TOKENS=2000
+APP_URL=http://localhost:5173
 
 # LinkedIn API (Optional)
 LINKEDIN_CLIENT_ID=your-linkedin-client-id

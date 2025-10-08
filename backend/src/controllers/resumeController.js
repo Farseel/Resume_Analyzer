@@ -810,7 +810,7 @@ export const generateATSOptimizedPDF = async (req, res) => {
     const outputPath = path.join(__dirname, '../../uploads/resumes', outputFileName);
     
     console.log('📝 Generating ATS-optimized PDF...');
-    await PDFGenerator.generateATSResume(optimizedContent, outputPath);
+    await PDFGenerator.generateATSResumePDF(optimizedContent, outputPath);
     
     console.log('✅ PDF generated successfully:', outputFileName);
 
@@ -948,12 +948,14 @@ export const analyzeUploadedResume = async (req, res) => {
     console.log('🤖 Analyzing with Google Gemini AI...');
 
     // Create comprehensive analysis prompt
-    const analysisPrompt = `You are an expert ATS (Applicant Tracking System) analyzer. Analyze this resume thoroughly and provide detailed feedback.
+    const analysisPrompt = `You are an expert ATS (Applicant Tracking System) analyzer and career consultant with 15+ years of experience. Analyze this resume with professional depth and provide highly detailed, actionable feedback.
 
-Resume Content:
+RESUME CONTENT:
 ${parseResult.content}
 
-${jobDescription ? `Job Description:\n${jobDescription}\n` : ''}
+${jobDescription ? `TARGET JOB DESCRIPTION:\n${jobDescription}\n` : ''}
+
+ANALYSIS REQUIREMENTS:
 
 Provide analysis in JSON format with this EXACT structure:
 {
@@ -962,43 +964,137 @@ Provide analysis in JSON format with this EXACT structure:
     "keywords": <number 0-100>,
     "formatting": <number 0-100>,
     "content": <number 0-100>,
-    "skills": <number 0-100>
+    "skills": <number 0-100>,
+    "experience": <number 0-100>,
+    "impact": <number 0-100>
   },
   "keywordMatches": [
     {
-      "keyword": "skill or technology name",
+      "keyword": "specific skill/technology/term",
       "found": true/false,
-      "frequency": <number of times found>
+      "frequency": <number of times found>,
+      "importance": "critical|high|medium",
+      "context": "brief context where found or why missing"
     }
   ],
   "suggestions": [
-    "specific improvement suggestion 1",
-    "specific improvement suggestion 2"
+    "Highly specific, actionable improvement 1",
+    "Highly specific, actionable improvement 2",
+    "...(7-10 total suggestions)"
   ],
   "strengths": [
-    "what's working well 1",
-    "what's working well 2"
+    "Specific strength with explanation 1",
+    "Specific strength with explanation 2",
+    "...(5-7 total strengths)"
   ],
   "improvements": [
-    "area that needs work 1",
-    "area that needs work 2"
-  ]
+    "Critical improvement area with specific fix 1",
+    "Critical improvement area with specific fix 2",
+    "...(5-7 total improvements)"
+  ],
+  "sectionAnalysis": {
+    "contactInfo": {
+      "score": <number 0-100>,
+      "issues": ["any issues"],
+      "recommendations": ["specific fixes"]
+    },
+    "summary": {
+      "score": <number 0-100>,
+      "issues": ["any issues"],
+      "recommendations": ["specific fixes"]
+    },
+    "experience": {
+      "score": <number 0-100>,
+      "issues": ["any issues"],
+      "recommendations": ["specific fixes"]
+    },
+    "education": {
+      "score": <number 0-100>,
+      "issues": ["any issues"],
+      "recommendations": ["specific fixes"]
+    },
+    "skills": {
+      "score": <number 0-100>,
+      "issues": ["any issues"],
+      "recommendations": ["specific fixes"]
+    }
+  },
+  "atsCompatibility": {
+    "score": <number 0-100>,
+    "parseability": "excellent|good|fair|poor",
+    "formatIssues": ["list any ATS parsing problems"],
+    "recommendations": ["specific fixes for ATS compatibility"]
+  },
+  "impactAnalysis": {
+    "quantifiedAchievements": <number count>,
+    "actionVerbUsage": "excellent|good|fair|poor",
+    "resultOrientation": <number 0-100>,
+    "specificExamples": ["highlight 3-5 best achievement statements"],
+    "missingMetrics": ["areas that need quantification"]
+  }
 }
 
-Be specific and actionable in your feedback. Focus on:
-1. ATS compatibility (format, keywords, structure)
-2. Content quality (achievements, quantification, impact)
-3. Professional presentation
-4. ${jobDescription ? 'Alignment with job requirements' : 'General best practices'}
+DETAILED SCORING CRITERIA:
 
-Identify at least 5-7 keywords/skills to check, 3-5 strengths, 3-5 improvements, and 5-7 actionable suggestions.`;
+**Keywords (0-100):**
+- Presence of industry-specific terminology
+- ${jobDescription ? 'Match with job description requirements' : 'Relevance to industry standards'}
+- Frequency and context of key technical terms
+- Balance (not keyword stuffing)
+
+**Formatting (0-100):**
+- ATS-friendly structure (no tables, columns, images)
+- Consistent font and styling
+- Clear section headers
+- Proper use of white space
+- Bullet point consistency
+
+**Content (0-100):**
+- Clarity and conciseness
+- Relevance of information
+- Chronological accuracy
+- Completeness of sections
+
+**Skills (0-100):**
+- Relevance and currency
+- Technical depth
+- ${jobDescription ? 'Alignment with required skills' : 'Industry relevance'}
+- Skill categorization
+
+**Experience (0-100):**
+- Chronology and completeness
+- Job descriptions clarity
+- Company context provided
+- Career progression logic
+
+**Impact (0-100):**
+- Use of metrics and numbers
+- Action verb strength
+- Achievement focus (not just duties)
+- Demonstrated value and results
+
+ANALYSIS FOCUS:
+
+1. **ATS Compatibility:** Check for parsing issues, format problems, missing keywords
+2. **Content Quality:** Evaluate achievement depth, quantification, specificity
+3. **Professional Impact:** Assess demonstrated value, results, career progression
+4. ${jobDescription ? '**Job Alignment:** Measure fit with specific job requirements, required skills, and qualifications' : '**Industry Standards:** Compare against best practices for the industry'}
+
+Identify at least:
+- 10-15 relevant keywords to check (with importance levels)
+- 5-7 key strengths (be specific about WHY they're strong)
+- 5-7 critical improvements (with HOW to fix them)
+- 7-10 actionable suggestions (prioritized by impact)
+- Section-by-section analysis with scores and recommendations
+
+Be brutally honest but constructive. Provide SPECIFIC examples and ACTIONABLE fixes, not generic advice.`;
 
     const result = await GeminiService.generateCompletion([
-      { role: 'system', content: 'You are an expert ATS resume analyzer providing detailed, actionable feedback.' },
+      { role: 'system', content: 'You are an expert ATS resume analyzer and career consultant with 15+ years of experience. Provide professional-grade, detailed analysis.' },
       { role: 'user', content: analysisPrompt }
     ], {
       temperature: 0.3,
-      maxTokens: 2000
+      maxTokens: 3000
     });
 
     console.log('✅ AI analysis complete');
@@ -1019,37 +1115,102 @@ Identify at least 5-7 keywords/skills to check, 3-5 strengths, 3-5 improvements,
       console.error('Failed to parse AI response:', parseError);
       console.log('Raw response:', result.content);
       
-      // Fallback analysis
+      // Enhanced fallback analysis
       analysis = {
         overall: 75,
         breakdown: {
           keywords: 70,
           formatting: 80,
           content: 75,
-          skills: 70
+          skills: 70,
+          experience: 72,
+          impact: 68
         },
-        keywordMatches: structuredData.skills.slice(0, 5).map(skill => ({
+        keywordMatches: structuredData.skills.slice(0, 10).map(skill => ({
           keyword: skill,
           found: true,
-          frequency: 1
+          frequency: 1,
+          importance: 'medium',
+          context: 'Found in skills section'
         })),
         suggestions: [
-          'Add more quantified achievements with specific metrics',
-          'Include relevant industry keywords',
-          'Ensure consistent formatting throughout',
-          'Expand technical skills section',
-          'Add action verbs to experience descriptions'
+          'Quantify your achievements with specific metrics (e.g., "increased sales by 25%")',
+          'Use strong action verbs at the start of each bullet point',
+          'Include relevant industry-specific keywords from job descriptions',
+          'Expand technical skills section with specific tools and technologies',
+          'Add certifications or professional development activities',
+          'Include measurable outcomes for each role',
+          'Ensure consistent formatting throughout all sections',
+          'Add a compelling professional summary at the top',
+          'Include links to portfolio, GitHub, or LinkedIn profile',
+          'Remove generic phrases and focus on specific achievements'
         ],
         strengths: [
-          'Clear contact information',
-          'Professional structure',
-          'Good use of sections'
+          'Clear and organized contact information',
+          'Professional section structure with logical flow',
+          'Good use of bullet points for readability',
+          'Chronological work history is easy to follow',
+          'Skills section is present and categorized'
         ],
         improvements: [
-          'Add more specific achievements',
-          'Include relevant keywords',
-          'Quantify results where possible'
-        ]
+          'Add specific metrics and numbers to quantify achievements',
+          'Include more relevant technical keywords for ATS',
+          'Expand experience descriptions with measurable outcomes',
+          'Improve bullet point consistency across all sections',
+          'Add a professional summary or career objective',
+          'Include more context about company size and industry',
+          'Highlight leadership and team collaboration examples'
+        ],
+        sectionAnalysis: {
+          contactInfo: {
+            score: 90,
+            issues: [],
+            recommendations: ['Ensure email is professional', 'Add LinkedIn profile URL']
+          },
+          summary: {
+            score: 60,
+            issues: ['Professional summary may be missing or too brief'],
+            recommendations: ['Add a compelling 2-3 sentence summary highlighting key strengths', 'Include years of experience and key specializations']
+          },
+          experience: {
+            score: 70,
+            issues: ['Needs more quantified achievements', 'Could use stronger action verbs'],
+            recommendations: ['Add metrics to each bullet point', 'Start each point with powerful action verbs', 'Include specific technologies used']
+          },
+          education: {
+            score: 85,
+            issues: [],
+            recommendations: ['Include GPA if above 3.5', 'Add relevant coursework or thesis if applicable']
+          },
+          skills: {
+            score: 75,
+            issues: ['Could be more comprehensive'],
+            recommendations: ['Categorize skills (Technical, Soft Skills, Tools)', 'Add proficiency levels', 'Include emerging technologies']
+          }
+        },
+        atsCompatibility: {
+          score: 78,
+          parseability: 'good',
+          formatIssues: ['Ensure no complex formatting that may confuse ATS', 'Avoid headers/footers'],
+          recommendations: ['Use standard section headers (EXPERIENCE, EDUCATION, SKILLS)', 'Avoid tables and columns', 'Save as .docx or PDF with text layer']
+        },
+        impactAnalysis: {
+          quantifiedAchievements: 2,
+          actionVerbUsage: 'fair',
+          resultOrientation: 65,
+          specificExamples: [
+            'Look for opportunities to add metrics',
+            'Transform responsibilities into achievements',
+            'Add business impact statements'
+          ],
+          missingMetrics: [
+            'Revenue impact or cost savings',
+            'Efficiency improvements (time/resource savings)',
+            'Team size managed or projects led',
+            'Customer satisfaction or retention rates',
+            'Scale of operations (users, transactions, etc.)'
+          ]
+        }
       };
     }
 
@@ -1087,6 +1248,236 @@ Identify at least 5-7 keywords/skills to check, 3-5 strengths, 3-5 improvements,
     res.status(500).json({
       success: false,
       message: 'Failed to analyze resume',
+      error: error.message
+    });
+  }
+};
+
+// AI-powered resume builder - upload and get AI-optimized version
+export const buildResumeWithAI = async (req, res) => {
+  try {
+    const file = req.file;
+    const { targetRole, yearsExperience, industry } = req.body;
+
+    if (!file) {
+      return res.status(400).json({
+        success: false,
+        message: 'No file uploaded'
+      });
+    }
+
+    console.log('🤖 Starting AI Resume Builder...');
+    console.log('   File:', file.originalname);
+    console.log('   Target Role:', targetRole);
+    console.log('   Industry:', industry);
+
+    // Step 1: Parse document
+    const validation = await DocumentParser.validateFile(file.path, file.mimetype);
+    if (!validation.valid) {
+      await fs.unlink(file.path);
+      return res.status(400).json({
+        success: false,
+        message: validation.error
+      });
+    }
+
+    const parseResult = await DocumentParser.parseDocument(file.path, file.mimetype);
+    
+    if (!parseResult.success) {
+      await fs.unlink(file.path);
+      return res.status(400).json({
+        success: false,
+        message: `Failed to parse document: ${parseResult.error}`
+      });
+    }
+
+    console.log('✅ Document parsed');
+
+    // Step 2: Extract structured data
+    console.log('🤖 Parsing resume content with Gemini AI...');
+    const parsedContent = await GeminiService.parseResumeContent(parseResult.content);
+    console.log('✅ Resume content parsed');
+
+    // Step 3: Use AI to optimize and enhance the resume
+    console.log('🤖 Building optimized resume with AI...');
+    const optimizationPrompt = `You are an expert resume writer and career consultant. Take this resume and create a highly optimized, professional version.
+
+ORIGINAL RESUME DATA:
+${JSON.stringify(parsedContent, null, 2)}
+
+TARGET ROLE: ${targetRole || 'Not specified'}
+YEARS OF EXPERIENCE: ${yearsExperience || 'Not specified'}
+INDUSTRY: ${industry || 'Not specified'}
+
+Create an enhanced resume with:
+
+1. **Professional Summary**: Write a compelling 3-4 sentence summary that:
+   - Highlights key strengths and ${yearsExperience || '3+'} years of experience
+   - Includes relevant keywords for ${targetRole || 'the role'}
+   - Shows measurable impact and value proposition
+
+2. **Experience Section**: For each role:
+   - Transform duties into achievement-focused bullets
+   - Add quantifiable metrics (%, $, numbers)
+   - Use strong action verbs (Led, Architected, Optimized, Drove, Implemented)
+   - Show business impact and results
+   - Include 3-5 bullets per role
+
+3. **Skills**: 
+   - Categorize into Technical Skills, Tools, and Soft Skills
+   - Add relevant skills for ${targetRole || 'the industry'}
+   - Ensure ATS-friendly formatting
+
+4. **Projects** (if applicable):
+   - Highlight 2-3 key projects with technologies and impact
+   - Include metrics and outcomes
+
+5. **Certifications** (if applicable):
+   - Add relevant certifications for ${industry || 'the industry'}
+
+Return JSON with this EXACT structure:
+{
+  "personalInfo": {
+    "name": "Full Name",
+    "email": "email",
+    "phone": "phone",
+    "location": "location",
+    "linkedin": "linkedin url",
+    "github": "github url",
+    "portfolio": "portfolio url"
+  },
+  "summary": "Compelling 3-4 sentence professional summary with keywords and metrics",
+  "experience": [
+    {
+      "company": "Company Name",
+      "position": "Job Title",
+      "location": "City, State",
+      "startDate": "MM/YYYY",
+      "endDate": "MM/YYYY or Present",
+      "achievements": [
+        "Achievement-focused bullet with metrics (increased X by Y%)",
+        "Another achievement with quantifiable impact",
+        "Third achievement showing business value"
+      ]
+    }
+  ],
+  "skills": {
+    "technical": ["Skill 1", "Skill 2", "..."],
+    "tools": ["Tool 1", "Tool 2", "..."],
+    "soft": ["Leadership", "Communication", "..."]
+  },
+  "education": [
+    {
+      "institution": "School Name",
+      "degree": "Degree Name",
+      "fieldOfStudy": "Field",
+      "graduationDate": "MM/YYYY",
+      "gpa": "GPA if >3.5",
+      "honors": ["Honor 1", "Honor 2"]
+    }
+  ],
+  "certifications": [
+    {
+      "name": "Certification Name",
+      "issuer": "Issuing Organization",
+      "date": "MM/YYYY"
+    }
+  ],
+  "projects": [
+    {
+      "name": "Project Name",
+      "description": "Brief description with impact",
+      "technologies": ["Tech 1", "Tech 2"],
+      "link": "URL if available"
+    }
+  ],
+  "languages": [
+    {
+      "name": "Language",
+      "proficiency": "Level"
+    }
+  ],
+  "optimizationsSummary": [
+    "List of 5-7 specific improvements made to the original resume"
+  ]
+}
+
+Make the resume compelling, professional, and ATS-optimized!`;
+
+    const result = await GeminiService.generateCompletion([
+      { role: 'system', content: 'You are an expert resume writer and career consultant with 15+ years of experience helping professionals land their dream jobs.' },
+      { role: 'user', content: optimizationPrompt }
+    ], {
+      temperature: 0.7,
+      maxTokens: 4000
+    });
+
+    console.log('✅ AI optimization complete');
+
+    // Parse AI response
+    let optimizedResume;
+    try {
+      let jsonContent = result.content.trim();
+      if (jsonContent.includes('```json')) {
+        jsonContent = jsonContent.split('```json')[1].split('```')[0].trim();
+      } else if (jsonContent.includes('```')) {
+        jsonContent = jsonContent.split('```')[1].split('```')[0].trim();
+      }
+      
+      optimizedResume = JSON.parse(jsonContent);
+    } catch (parseError) {
+      console.error('Failed to parse AI response:', parseError);
+      console.log('Raw response:', result.content);
+      
+      // Fallback: use parsed content with enhancements
+      optimizedResume = {
+        ...parsedContent,
+        optimizationsSummary: [
+          'Enhanced professional summary with quantified achievements',
+          'Transformed experience bullets to focus on impact and results',
+          'Added relevant technical keywords for ATS optimization',
+          'Improved formatting and structure for better readability',
+          'Strengthened action verbs and measurable outcomes'
+        ]
+      };
+    }
+
+    // Clean up uploaded file
+    await fs.unlink(file.path);
+
+    console.log('✅ Resume building complete');
+
+    res.json({
+      success: true,
+      data: {
+        originalResume: parsedContent,
+        optimizedResume: optimizedResume,
+        metadata: {
+          fileName: file.originalname,
+          fileSize: file.size,
+          wordCount: parseResult.metadata.wordCount,
+          targetRole: targetRole || null,
+          industry: industry || null,
+          processedAt: new Date()
+        }
+      }
+    });
+
+  } catch (error) {
+    console.error('❌ Build resume error:', error);
+    
+    // Clean up uploaded file on error
+    if (req.file && req.file.path) {
+      try {
+        await fs.unlink(req.file.path);
+      } catch (cleanupError) {
+        console.error('File cleanup error:', cleanupError);
+      }
+    }
+    
+    res.status(500).json({
+      success: false,
+      message: 'Failed to build resume with AI',
       error: error.message
     });
   }

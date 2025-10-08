@@ -415,23 +415,258 @@ const ATSScorer = () => {
                     </Typography>
                     
                     <List dense>
-                      {results.keywordMatches.map((keyword, index) => (
-                        <ListItem key={index} disableGutters>
-                          <ListItemIcon>
-                            {keyword.found ? 
-                              <CheckCircle color="success" fontSize="small" /> : 
-                              <Error color="error" fontSize="small" />
-                            }
-                          </ListItemIcon>
-                          <ListItemText
-                            primary={keyword.keyword}
-                            secondary={keyword.found ? `Found ${keyword.frequency} times` : 'Not found'}
-                          />
+                      {results.keywordMatches?.map((keyword, index) => (
+                        <ListItem key={index} disableGutters sx={{ flexDirection: 'column', alignItems: 'flex-start', py: 1 }}>
+                          <Box sx={{ display: 'flex', alignItems: 'center', width: '100%' }}>
+                            <ListItemIcon>
+                              {keyword.found ? 
+                                <CheckCircle color="success" fontSize="small" /> : 
+                                <Error color="error" fontSize="small" />
+                              }
+                            </ListItemIcon>
+                            <ListItemText
+                              primary={
+                                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                                  <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                                    {keyword.keyword}
+                                  </Typography>
+                                  {keyword.importance && (
+                                    <Chip 
+                                      label={keyword.importance} 
+                                      size="small" 
+                                      color={
+                                        keyword.importance === 'critical' ? 'error' :
+                                        keyword.importance === 'high' ? 'warning' : 'default'
+                                      }
+                                    />
+                                  )}
+                                </Box>
+                              }
+                              secondary={keyword.found ? `Found ${keyword.frequency} times` : 'Not found'}
+                            />
+                          </Box>
+                          {keyword.context && (
+                            <Typography variant="caption" color="text.secondary" sx={{ ml: 5, mt: 0.5 }}>
+                              {keyword.context}
+                            </Typography>
+                          )}
                         </ListItem>
                       ))}
                     </List>
                   </CardContent>
                 </Card>
+              </Grid>
+
+              {/* Section Analysis */}
+              {results.sectionAnalysis && (
+                <Grid item xs={12}>
+                  <Card>
+                    <CardContent>
+                      <Typography variant="h6" gutterBottom>
+                        Section-by-Section Analysis
+                      </Typography>
+                      
+                      <Grid container spacing={2}>
+                        {Object.entries(results.sectionAnalysis).map(([section, data]) => (
+                          <Grid item xs={12} md={6} key={section}>
+                            <Paper variant="outlined" sx={{ p: 2 }}>
+                              <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 1 }}>
+                                <Typography variant="subtitle1" sx={{ textTransform: 'capitalize', fontWeight: 600 }}>
+                                  {section.replace(/([A-Z])/g, ' $1').trim()}
+                                </Typography>
+                                <Chip 
+                                  label={`${data.score}%`} 
+                                  color={getScoreColor(data.score)}
+                                  size="small"
+                                />
+                              </Box>
+                              
+                              {data.issues && data.issues.length > 0 && (
+                                <Box sx={{ mb: 1 }}>
+                                  <Typography variant="caption" color="error" sx={{ fontWeight: 600 }}>
+                                    Issues:
+                                  </Typography>
+                                  {data.issues.map((issue, idx) => (
+                                    <Typography key={idx} variant="caption" display="block" color="text.secondary">
+                                      • {issue}
+                                    </Typography>
+                                  ))}
+                                </Box>
+                              )}
+                              
+                              {data.recommendations && data.recommendations.length > 0 && (
+                                <Box>
+                                  <Typography variant="caption" color="primary" sx={{ fontWeight: 600 }}>
+                                    Recommendations:
+                                  </Typography>
+                                  {data.recommendations.map((rec, idx) => (
+                                    <Typography key={idx} variant="caption" display="block" color="text.secondary">
+                                      • {rec}
+                                    </Typography>
+                                  ))}
+                                </Box>
+                              )}
+                            </Paper>
+                          </Grid>
+                        ))}
+                      </Grid>
+                    </CardContent>
+                  </Card>
+                </Grid>
+              )}
+
+              {/* ATS Compatibility & Impact Analysis */}
+              <Grid item xs={12} md={6}>
+                {results.atsCompatibility && (
+                  <Card>
+                    <CardContent>
+                      <Typography variant="h6" gutterBottom>
+                        ATS Compatibility Details
+                      </Typography>
+                      
+                      <Box sx={{ mb: 2 }}>
+                        <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 1 }}>
+                          <Typography variant="body2">Parseability</Typography>
+                          <Chip 
+                            label={results.atsCompatibility.parseability} 
+                            size="small"
+                            color={
+                              results.atsCompatibility.parseability === 'excellent' ? 'success' :
+                              results.atsCompatibility.parseability === 'good' ? 'info' :
+                              results.atsCompatibility.parseability === 'fair' ? 'warning' : 'error'
+                            }
+                          />
+                        </Box>
+                        <LinearProgress 
+                          variant="determinate" 
+                          value={results.atsCompatibility.score} 
+                          color={getScoreColor(results.atsCompatibility.score)}
+                          sx={{ height: 6, borderRadius: 3 }}
+                        />
+                      </Box>
+
+                      {results.atsCompatibility.formatIssues && results.atsCompatibility.formatIssues.length > 0 && (
+                        <Box sx={{ mb: 2 }}>
+                          <Typography variant="subtitle2" color="error" gutterBottom>
+                            Format Issues:
+                          </Typography>
+                          <List dense>
+                            {results.atsCompatibility.formatIssues.map((issue, idx) => (
+                              <ListItem key={idx} disableGutters>
+                                <ListItemIcon>
+                                  <Warning color="warning" fontSize="small" />
+                                </ListItemIcon>
+                                <ListItemText 
+                                  primary={issue}
+                                  primaryTypographyProps={{ variant: 'body2' }}
+                                />
+                              </ListItem>
+                            ))}
+                          </List>
+                        </Box>
+                      )}
+
+                      {results.atsCompatibility.recommendations && results.atsCompatibility.recommendations.length > 0 && (
+                        <Box>
+                          <Typography variant="subtitle2" color="primary" gutterBottom>
+                            Recommendations:
+                          </Typography>
+                          <List dense>
+                            {results.atsCompatibility.recommendations.map((rec, idx) => (
+                              <ListItem key={idx} disableGutters>
+                                <ListItemIcon>
+                                  <CheckCircle color="success" fontSize="small" />
+                                </ListItemIcon>
+                                <ListItemText 
+                                  primary={rec}
+                                  primaryTypographyProps={{ variant: 'body2' }}
+                                />
+                              </ListItem>
+                            ))}
+                          </List>
+                        </Box>
+                      )}
+                    </CardContent>
+                  </Card>
+                )}
+              </Grid>
+
+              <Grid item xs={12} md={6}>
+                {results.impactAnalysis && (
+                  <Card>
+                    <CardContent>
+                      <Typography variant="h6" gutterBottom>
+                        Impact & Achievement Analysis
+                      </Typography>
+                      
+                      <Grid container spacing={2} sx={{ mb: 2 }}>
+                        <Grid item xs={6}>
+                          <Box sx={{ textAlign: 'center', p: 2, bgcolor: 'action.hover', borderRadius: 2 }}>
+                            <Typography variant="h4" color="primary">
+                              {results.impactAnalysis.quantifiedAchievements}
+                            </Typography>
+                            <Typography variant="caption" color="text.secondary">
+                              Quantified Achievements
+                            </Typography>
+                          </Box>
+                        </Grid>
+                        <Grid item xs={6}>
+                          <Box sx={{ textAlign: 'center', p: 2, bgcolor: 'action.hover', borderRadius: 2 }}>
+                            <Chip 
+                              label={results.impactAnalysis.actionVerbUsage} 
+                              color={
+                                results.impactAnalysis.actionVerbUsage === 'excellent' ? 'success' :
+                                results.impactAnalysis.actionVerbUsage === 'good' ? 'info' :
+                                results.impactAnalysis.actionVerbUsage === 'fair' ? 'warning' : 'error'
+                              }
+                            />
+                            <Typography variant="caption" display="block" color="text.secondary" sx={{ mt: 1 }}>
+                              Action Verb Usage
+                            </Typography>
+                          </Box>
+                        </Grid>
+                      </Grid>
+
+                      <Box sx={{ mb: 2 }}>
+                        <Typography variant="body2" gutterBottom>
+                          Result Orientation: {results.impactAnalysis.resultOrientation}%
+                        </Typography>
+                        <LinearProgress 
+                          variant="determinate" 
+                          value={results.impactAnalysis.resultOrientation} 
+                          color={getScoreColor(results.impactAnalysis.resultOrientation)}
+                          sx={{ height: 6, borderRadius: 3 }}
+                        />
+                      </Box>
+
+                      {results.impactAnalysis.specificExamples && results.impactAnalysis.specificExamples.length > 0 && (
+                        <Box sx={{ mb: 2 }}>
+                          <Typography variant="subtitle2" color="success.main" gutterBottom>
+                            Strong Examples:
+                          </Typography>
+                          {results.impactAnalysis.specificExamples.map((example, idx) => (
+                            <Typography key={idx} variant="caption" display="block" color="text.secondary" sx={{ mb: 0.5 }}>
+                              • {example}
+                            </Typography>
+                          ))}
+                        </Box>
+                      )}
+
+                      {results.impactAnalysis.missingMetrics && results.impactAnalysis.missingMetrics.length > 0 && (
+                        <Box>
+                          <Typography variant="subtitle2" color="warning.main" gutterBottom>
+                            Missing Metrics:
+                          </Typography>
+                          {results.impactAnalysis.missingMetrics.map((metric, idx) => (
+                            <Typography key={idx} variant="caption" display="block" color="text.secondary" sx={{ mb: 0.5 }}>
+                              • {metric}
+                            </Typography>
+                          ))}
+                        </Box>
+                      )}
+                    </CardContent>
+                  </Card>
+                )}
               </Grid>
 
               {/* Suggestions */}

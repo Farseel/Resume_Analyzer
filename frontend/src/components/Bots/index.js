@@ -1,5 +1,5 @@
-export { default as ATSScorer } from './ATSScorer';
-export { default as ResumeBuilder } from './ResumeBuilder';
-export { default as InterviewCoach } from './InterviewCoach';
-export { default as JobFinder } from './JobFinder';
-export { default as CareerAdvisor } from './CareerAdvisor';
+export { default as ATSScorer } from './ATSScorer.jsx';
+export { default as ResumeBuilder } from './ResumeBuilder_AI.jsx';
+export { default as InterviewCoach } from './InterviewCoach.jsx';
+export { default as JobFinder } from './JobFinder.jsx';
+export { default as CareerAdvisor } from './CareerAdvisor.jsx';

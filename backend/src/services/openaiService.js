@@ -335,7 +335,7 @@ Extract and return a JSON object with this exact structure:
   "publications": ["Publication 1", "Publication 2"],
   "languages": [
     {
-      "language": "Language Name",
+      "name": "Language Name",
       "proficiency": "Native/Fluent/Professional/Basic"
     }
   ],

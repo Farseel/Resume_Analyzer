@@ -12,7 +12,8 @@ import {
   createResumeVersion,
   optimizeForJob,
   generateATSOptimizedPDF,
-  analyzeUploadedResume
+  analyzeUploadedResume,
+  buildResumeWithAI
 } from '../controllers/resumeController.js';
 import { verifyToken, optionalAuth, subscriptionRateLimit } from '../middleware/index.js';
 
@@ -28,6 +29,7 @@ const resumeRateLimits = {
 // ATS features - Allow guest access
 router.post('/analyze', optionalAuth, uploadResumeFile, analyzeUploadedResume);
 router.post('/generate-ats-pdf', optionalAuth, uploadResumeFile, generateATSOptimizedPDF);
+router.post('/build-with-ai', optionalAuth, uploadResumeFile, buildResumeWithAI);
 
 // Apply authentication to remaining routes
 router.use(verifyToken);

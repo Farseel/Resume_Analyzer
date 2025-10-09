@@ -1,5 +1,147 @@
 import JobSourceManager from '../services/jobSources/JobSourceManager.js';
 import { logger } from '../utils/logger.js';
+import { GoogleGenerativeAI } from '@google/generative-ai';
+
+const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
+
+/**
+ * Search for jobs using Gemini AI with Google Search
+ * @param {Object} req - Express request
+ * @param {Object} res - Express response
+ */
+export const searchJobsWithAI = async (req, res) => {
+  try {
+    const {
+      keywords = '',
+      location = '',
+      jobType = '',
+      experienceLevel = '',
+      remote = false,
+      salaryMin = null,
+      salaryMax = null,
+      limit = 10
+    } = req.body;
+
+    if (!keywords && !location) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please provide keywords or location to search'
+      });
+    }
+
+    const model = genAI.getGenerativeModel({ 
+      model: 'gemini-2.0-flash-exp',
+      tools: [{
+        googleSearch: {}
+      }],
+      generationConfig: {
+        temperature: 0.7
+        // Note: responseMimeType doesn't work reliably with googleSearch tool
+      }
+    });
+
+    // Build search query for AI
+    let searchQuery = `Search for the latest job postings online for: ${keywords}`;
+    if (location) searchQuery += ` in ${location}`;
+    if (jobType) searchQuery += `, ${jobType} position`;
+    if (experienceLevel) searchQuery += `, ${experienceLevel}`;
+    if (remote) searchQuery += `, remote work`;
+    if (salaryMin || salaryMax) {
+      searchQuery += `, salary range ${salaryMin ? `from $${salaryMin}` : ''}${salaryMax ? ` to $${salaryMax}` : ''}`;
+    }
+
+    const prompt = `${searchQuery}
+
+Find real, current job postings from the internet. Search job boards like LinkedIn, Indeed, Glassdoor, and company career pages.
+
+Return EXACTLY ${limit} jobs in this JSON structure (must be valid JSON):
+{
+  "jobs": [
+    {
+      "title": "job title",
+      "company": "company name",
+      "location": "location",
+      "type": "Full-time or Part-time or Contract or Internship",
+      "experienceLevel": "Entry or Mid or Senior or Executive",
+      "remote": true or false,
+      "salary": {
+        "min": number or null,
+        "max": number or null,
+        "currency": "USD"
+      },
+      "description": "brief job description",
+      "requirements": ["requirement 1", "requirement 2"],
+      "benefits": ["benefit 1", "benefit 2"],
+      "posted": "2 days ago or 1 week ago",
+      "source": "job board or company website name",
+      "url": "direct link to job posting",
+      "matchScore": number from 0-100
+    }
+  ],
+  "totalFound": number,
+  "searchDate": "current date",
+  "searchQuery": "${searchQuery.replace(/"/g, '\\"')}"
+}
+
+CRITICAL REQUIREMENTS:
+1. Only include REAL job postings currently available online
+2. Include direct URLs to each job posting
+3. Prioritize recent postings (within last 30 days)
+4. Match the search criteria as closely as possible
+5. Calculate matchScore based on criteria alignment
+6. Return ONLY valid JSON, no markdown, no code blocks, no additional text`;
+
+    logger.info('Searching jobs with Gemini AI:', { keywords, location, jobType });
+
+    const result = await model.generateContent(prompt);
+    let responseText = result.response.text().trim();
+
+    // Clean up any markdown formatting if present (more aggressive cleaning)
+    responseText = responseText
+      .replace(/^```json\s*/i, '')  // Remove opening ```json
+      .replace(/^```\s*/i, '')       // Remove opening ```
+      .replace(/\s*```$/i, '')       // Remove closing ```
+      .trim();
+
+    let jobData;
+    try {
+      jobData = JSON.parse(responseText);
+    } catch (parseError) {
+      logger.error('Failed to parse AI response as JSON:', parseError);
+      logger.error('Response text (first 1000 chars):', responseText.substring(0, 1000));
+      throw new Error('AI returned invalid JSON format');
+    }
+
+    logger.info(`Found ${jobData.jobs.length} jobs via Gemini AI`);
+
+    res.json({
+      success: true,
+      data: {
+        jobs: jobData.jobs,
+        totalFound: jobData.totalFound || jobData.jobs.length,
+        searchCriteria: {
+          keywords,
+          location,
+          jobType,
+          experienceLevel,
+          remote,
+          salaryMin,
+          salaryMax
+        },
+        searchDate: jobData.searchDate || new Date().toISOString(),
+        source: 'Gemini AI with Google Search'
+      }
+    });
+
+  } catch (error) {
+    logger.error('AI job search error:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Failed to search jobs with AI',
+      error: error.message
+    });
+  }
+};
 
 /**
  * Initialize job sources on server startup

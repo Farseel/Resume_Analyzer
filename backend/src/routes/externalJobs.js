@@ -1,13 +1,17 @@
 import express from 'express';
-import { verifyToken } from '../middleware/index.js';
+import { verifyToken, optionalAuth } from '../middleware/index.js';
 import {
   searchExternalJobs,
   getExternalJobDetails,
   getJobSourceStats,
-  testJobSourceConnections
+  testJobSourceConnections,
+  searchJobsWithAI
 } from '../controllers/externalJobsController.js';
 
 const router = express.Router();
+
+// AI-powered job search (with optional auth)
+router.post('/search-ai', optionalAuth, searchJobsWithAI);
 
 // Public routes for external job search (with optional auth for personalization)
 router.get('/search', searchExternalJobs);

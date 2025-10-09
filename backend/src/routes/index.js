@@ -5,6 +5,7 @@ import resumeRoutes from './resumes.js';
 import chatRoutes from './chat.js';
 import jobRoutes from './jobs.js';
 import externalJobRoutes from './externalJobs.js';
+import interviewRoutes from './interview.js';
 
 const router = express.Router();
 
@@ -28,5 +29,6 @@ router.use(`${API_VERSION}/resumes`, resumeRoutes);
 router.use(`${API_VERSION}/chat`, chatRoutes);
 router.use(`${API_VERSION}/jobs`, jobRoutes);
 router.use(`${API_VERSION}/external-jobs`, externalJobRoutes);
+router.use(`${API_VERSION}/interview`, interviewRoutes);
 
 export default router;

@@ -13,7 +13,7 @@ import {
 // Import the actual bot components
 // All components restored successfully
 import ATSScorer from './Bots/ATSScorer';
-import ResumeBuilder from './Bots/ResumeBuilder';
+import ResumeBuilder from './Bots/ResumeBuilder_AI'; // Updated to use text-based AI Resume Builder
 import InterviewCoach from './Bots/InterviewCoach';
 import JobFinder from './Bots/JobFinder';
 import CareerAdvisor from './Bots/CareerAdvisor';

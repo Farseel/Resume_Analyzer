@@ -9,12 +9,13 @@ const __dirname = path.dirname(__filename);
 class PDFGenerator {
   constructor() {
     this.margins = {
-      top: 50,
-      bottom: 50,
-      left: 72,
-      right: 72
+      top: 25,
+      bottom: 25,
+      left: 40,
+      right: 40
     };
     this.pageWidth = 612; // Letter size width in points
+    this.pageHeight = 792; // Letter size height in points
     this.contentWidth = this.pageWidth - this.margins.left - this.margins.right;
   }
 
@@ -76,26 +77,32 @@ class PDFGenerator {
   addHeader(doc, personalInfo) {
     if (!personalInfo) return;
 
-    // Name - larger and bold
+    // Name - centered and bold
     doc.fontSize(16)
        .font('Helvetica-Bold')
-       .text(personalInfo.name || 'Name Not Provided', this.margins.left, this.margins.top);
+       .text(personalInfo.name || 'Name Not Provided', this.margins.left, this.margins.top, {
+         width: this.contentWidth,
+         align: 'center'
+       });
 
-    // Contact info on same line or next line
+    // Contact info - centered below name with bullet separators
     const contactParts = [];
+    if (personalInfo.location) contactParts.push(personalInfo.location);
     if (personalInfo.email) contactParts.push(personalInfo.email);
     if (personalInfo.phone) contactParts.push(personalInfo.phone);
-    if (personalInfo.location) contactParts.push(personalInfo.location);
     if (personalInfo.linkedin) contactParts.push(personalInfo.linkedin);
 
     if (contactParts.length > 0) {
-      doc.moveDown(0.3)
-         .fontSize(10)
+      doc.moveDown(0.3);
+      doc.fontSize(8.5)
          .font('Helvetica')
-         .text(contactParts.join(' | '), this.margins.left);
+         .text(contactParts.join('  •  '), {
+           width: this.contentWidth,
+           align: 'center'
+         });
     }
 
-    doc.moveDown(1.5);
+    doc.moveDown(0.8);
   }
 
   /**
@@ -104,22 +111,41 @@ class PDFGenerator {
   addSummary(doc, summary) {
     if (!summary) return;
 
-    // Section header
-    doc.fontSize(12)
+    // Add horizontal line
+    doc.moveTo(this.margins.left, doc.y)
+       .lineTo(this.pageWidth - this.margins.right, doc.y)
+       .lineWidth(0.5)
+       .stroke();
+    
+    doc.moveDown(0.3);
+
+    // Section header - uppercase and bold
+    doc.fontSize(9.5)
        .font('Helvetica-Bold')
-       .text('PROFESSIONAL SUMMARY', this.margins.left);
+       .text('PROFESSIONAL SUMMARY', {
+         align: 'left'
+       });
+    
+    // Add underline for section header
+    doc.moveDown(0.1);
+    const lineY = doc.y;
+    doc.moveTo(this.margins.left, lineY)
+       .lineTo(this.pageWidth - this.margins.right, lineY)
+       .lineWidth(0.5)
+       .stroke();
     
     doc.moveDown(0.3);
 
     // Summary content
-    doc.fontSize(10)
+    doc.fontSize(8.5)
        .font('Helvetica')
-       .text(summary, this.margins.left, doc.y, {
+       .text(summary, {
          width: this.contentWidth,
-         align: 'left'
+         align: 'left',
+         lineGap: 1
        });
 
-    doc.moveDown(1.5);
+    doc.moveDown(0.6);
   }
 
   /**
@@ -128,91 +154,99 @@ class PDFGenerator {
   addExperience(doc, experiences) {
     if (!experiences || experiences.length === 0) return;
 
-    // Section header
-    doc.fontSize(12)
+    // Section header with underline
+    doc.fontSize(9.5)
        .font('Helvetica-Bold')
-       .text('EXPERIENCE', this.margins.left);
+       .text('PROFESSIONAL EXPERIENCE', {
+         align: 'left'
+       });
     
-    doc.moveDown(0.5);
+    // Add underline for section header
+    doc.moveDown(0.1);
+    const lineY = doc.y;
+    doc.moveTo(this.margins.left, lineY)
+       .lineTo(this.pageWidth - this.margins.right, lineY)
+       .lineWidth(0.5)
+       .stroke();
+    
+    doc.moveDown(0.4);
 
     experiences.forEach((exp, index) => {
-      const startY = doc.y;
+      // Save starting Y position for this experience entry
+      const entryStartY = doc.y;
 
-      // Company name and position - left aligned
-      doc.fontSize(11)
-         .font('Helvetica-Bold')
-         .text(exp.company || 'Company Name', this.margins.left, startY);
+      // Position title - bold (left side)
+      if (exp.position) {
+        doc.fontSize(9)
+           .font('Helvetica-Bold')
+           .text(exp.position, {
+             continued: false
+           });
+      }
 
-      // Dates - right aligned on same line
-      if (exp.startDate || exp.endDate) {
-        const dates = `${exp.startDate || ''} - ${exp.endDate || 'Present'}`;
-        doc.fontSize(10)
+      // Dates and location on right side - on same line as position
+      if (exp.startDate || exp.endDate || exp.location) {
+        const rightInfo = [];
+        if (exp.startDate || exp.endDate) {
+          rightInfo.push(`${exp.startDate || ''} – ${exp.endDate || 'Present'}`);
+        }
+        if (exp.location) {
+          rightInfo.push(exp.location);
+        }
+        
+        doc.fontSize(8.5)
            .font('Helvetica')
-           .text(dates, this.margins.left, startY, {
+           .text(rightInfo.join(',  '), this.margins.left, entryStartY, {
              width: this.contentWidth,
              align: 'right'
            });
       }
 
-      // Position/title
-      if (exp.position) {
-        doc.moveDown(0.2)
-           .fontSize(10)
-           .font('Helvetica-Oblique')
-           .text(exp.position, this.margins.left);
-      }
-
-      // Location
-      if (exp.location) {
-        doc.moveDown(0.1)
-           .fontSize(10)
+      // Company name - after position
+      if (exp.company) {
+        doc.moveDown(0.1);
+        doc.fontSize(8.5)
            .font('Helvetica')
-           .text(exp.location, this.margins.left);
+           .text(exp.company, {
+             align: 'left'
+           });
       }
 
       doc.moveDown(0.3);
 
-      // Responsibilities as bullet points
+      // Responsibilities as bullet points - limit to most important
       if (exp.responsibilities && Array.isArray(exp.responsibilities)) {
-        exp.responsibilities.forEach(resp => {
-          const bulletX = this.margins.left;
-          const textX = this.margins.left + 15;
-          
-          doc.fontSize(10)
+        // Limit to 3-4 bullets per job for space
+        const bullets = exp.responsibilities.slice(0, 4);
+        bullets.forEach((resp) => {
+          doc.fontSize(8.5)
              .font('Helvetica')
-             .text('•', bulletX, doc.y);
-          
-          doc.text(resp, textX, doc.y - 10, {
-            width: this.contentWidth - 15,
-            align: 'left'
-          });
-          
-          doc.moveDown(0.2);
+             .list([resp], {
+               bulletRadius: 2,
+               textIndent: 10,
+               width: this.contentWidth - 10,
+               lineGap: 1
+             });
         });
       } else if (exp.description) {
         // If description instead of responsibilities array
-        const bulletX = this.margins.left;
-        const textX = this.margins.left + 15;
-        
-        doc.fontSize(10)
+        doc.fontSize(8.5)
            .font('Helvetica')
-           .text('•', bulletX, doc.y);
-        
-        doc.text(exp.description, textX, doc.y - 10, {
-          width: this.contentWidth - 15,
-          align: 'left'
-        });
-        
-        doc.moveDown(0.2);
+           .list([exp.description], {
+             bulletRadius: 2,
+             textIndent: 10,
+             width: this.contentWidth - 10,
+             lineGap: 1
+           });
       }
 
       // Add spacing between experiences
       if (index < experiences.length - 1) {
-        doc.moveDown(0.8);
+        doc.moveDown(0.4);
       }
     });
 
-    doc.moveDown(1);
+    doc.moveDown(0.6);
   }
 
   /**
@@ -221,64 +255,79 @@ class PDFGenerator {
   addEducation(doc, education) {
     if (!education || education.length === 0) return;
 
-    // Section header
-    doc.fontSize(12)
+    // Section header with underline
+    doc.fontSize(9.5)
        .font('Helvetica-Bold')
-       .text('EDUCATION', this.margins.left);
+       .text('EDUCATION', {
+         align: 'left'
+       });
     
-    doc.moveDown(0.5);
+    // Add underline for section header
+    doc.moveDown(0.1);
+    const lineY = doc.y;
+    doc.moveTo(this.margins.left, lineY)
+       .lineTo(this.pageWidth - this.margins.right, lineY)
+       .lineWidth(0.5)
+       .stroke();
+    
+    doc.moveDown(0.4);
 
     education.forEach((edu, index) => {
-      const startY = doc.y;
+      // Save starting Y position
+      const entryStartY = doc.y;
 
-      // Institution name - left aligned
-      doc.fontSize(11)
-         .font('Helvetica-Bold')
-         .text(edu.institution || 'Institution Name', this.margins.left, startY);
+      // Degree - bold (left side)
+      const degreeText = [edu.degree, edu.fieldOfStudy].filter(Boolean).join(' in ');
+      if (degreeText) {
+        doc.fontSize(9)
+           .font('Helvetica-Bold')
+           .text(degreeText, {
+             continued: false
+           });
+      }
 
-      // Graduation date - right aligned on same line
-      if (edu.graduationDate || edu.endDate || edu.year) {
+      // Year/Date and location on right side - on same line
+      if (edu.graduationDate || edu.endDate || edu.year || edu.location) {
+        const rightInfo = [];
+        if (edu.location) rightInfo.push(edu.location);
         const date = edu.graduationDate || edu.endDate || edu.year;
-        doc.fontSize(10)
+        if (date) rightInfo.push(`• ${date}`);
+        
+        doc.fontSize(8.5)
            .font('Helvetica')
-           .text(date, this.margins.left, startY, {
+           .text(rightInfo.join('  '), this.margins.left, entryStartY, {
              width: this.contentWidth,
              align: 'right'
            });
       }
 
-      // Degree and field
-      doc.moveDown(0.2);
-      const degreeText = [edu.degree, edu.fieldOfStudy].filter(Boolean).join(' in ');
-      if (degreeText) {
-        doc.fontSize(10)
+      // Institution name below degree
+      if (edu.institution) {
+        doc.moveDown(0.1);
+        doc.fontSize(8.5)
            .font('Helvetica')
-           .text(degreeText, this.margins.left);
+           .text(edu.institution, {
+             align: 'left'
+           });
       }
 
-      // Location
-      if (edu.location) {
-        doc.moveDown(0.1)
-           .fontSize(10)
-           .font('Helvetica')
-           .text(edu.location, this.margins.left);
-      }
-
-      // GPA or honors
+      // GPA if available - inline
       if (edu.gpa) {
-        doc.moveDown(0.1)
-           .fontSize(10)
+        doc.moveDown(0.1);
+        doc.fontSize(8)
            .font('Helvetica')
-           .text(`GPA: ${edu.gpa}`, this.margins.left);
+           .text(`• GPA: ${edu.gpa}`, {
+             align: 'left'
+           });
       }
 
       // Add spacing between education entries
       if (index < education.length - 1) {
-        doc.moveDown(0.8);
+        doc.moveDown(0.4);
       }
     });
 
-    doc.moveDown(1);
+    doc.moveDown(0.6);
   }
 
   /**
@@ -287,9 +336,19 @@ class PDFGenerator {
   addOtherSections(doc, resumeData) {
     // Skills
     if (resumeData.skills) {
-      doc.fontSize(12)
+      doc.fontSize(9.5)
          .font('Helvetica-Bold')
-         .text('SKILLS', this.margins.left);
+         .text('EXPERT-LEVEL SKILLS', {
+           align: 'left'
+         });
+      
+      // Add underline for section header
+      doc.moveDown(0.1);
+      const lineY = doc.y;
+      doc.moveTo(this.margins.left, lineY)
+         .lineTo(this.pageWidth - this.margins.right, lineY)
+         .lineWidth(0.5)
+         .stroke();
       
       doc.moveDown(0.3);
 
@@ -299,81 +358,167 @@ class PDFGenerator {
       } else if (Array.isArray(resumeData.skills)) {
         skillsText = resumeData.skills.join(', ');
       } else if (typeof resumeData.skills === 'object') {
-        // Handle categorized skills
+        // Handle categorized skills - single line with semicolons
         const categories = [];
         for (const [category, skills] of Object.entries(resumeData.skills)) {
           const skillsList = Array.isArray(skills) ? skills.join(', ') : skills;
           categories.push(`${category}: ${skillsList}`);
         }
-        skillsText = categories.join('\n');
+        skillsText = categories.join('; ');
       }
 
-      doc.fontSize(10)
+      doc.fontSize(8.5)
          .font('Helvetica')
-         .text(skillsText, this.margins.left, doc.y, {
+         .text(skillsText, {
            width: this.contentWidth,
-           align: 'left'
+           align: 'left',
+           lineGap: 1
          });
 
-      doc.moveDown(1);
+      doc.moveDown(0.6);
+    }
+
+    // Consultancy/Freelance section
+    if (resumeData.consultancy && resumeData.consultancy.length > 0) {
+      doc.fontSize(9.5)
+         .font('Helvetica-Bold')
+         .text('CONSULTANCY', {
+           align: 'left'
+         });
+      
+      // Add underline for section header
+      doc.moveDown(0.1);
+      const lineY = doc.y;
+      doc.moveTo(this.margins.left, lineY)
+         .lineTo(this.pageWidth - this.margins.right, lineY)
+         .lineWidth(0.5)
+         .stroke();
+      
+      doc.moveDown(0.3);
+
+      resumeData.consultancy.forEach((consult, index) => {
+        const startY = doc.y;
+        
+        // Role/Title
+        const title = typeof consult === 'string' ? consult : (consult.title || consult.role);
+        if (title) {
+          doc.fontSize(9)
+             .font('Helvetica-Bold')
+             .text(title, {
+               continued: false
+             });
+        }
+        
+        // Company and dates on right
+        if (typeof consult === 'object') {
+          const rightInfo = [];
+          if (consult.company) rightInfo.push(consult.company);
+          if (consult.startDate || consult.endDate) {
+            rightInfo.push(`• ${consult.startDate || ''} - ${consult.endDate || 'Present'}`);
+          }
+          
+          if (rightInfo.length > 0) {
+            doc.fontSize(8.5)
+               .font('Helvetica')
+               .text(rightInfo.join('  '), this.margins.left, startY, {
+                 width: this.contentWidth,
+                 align: 'right'
+               });
+          }
+        }
+        
+        doc.moveDown(0.2);
+        
+        // Description
+        if (typeof consult === 'object' && consult.description) {
+          doc.fontSize(8.5)
+             .font('Helvetica')
+             .list([consult.description], {
+               bulletRadius: 2,
+               textIndent: 10,
+               width: this.contentWidth - 10,
+               lineGap: 1
+             });
+        }
+        
+        if (index < resumeData.consultancy.length - 1) {
+          doc.moveDown(0.3);
+        }
+      });
+
+      doc.moveDown(0.6);
     }
 
     // Certifications
     if (resumeData.certifications && resumeData.certifications.length > 0) {
-      doc.fontSize(12)
+      doc.fontSize(9.5)
          .font('Helvetica-Bold')
-         .text('CERTIFICATIONS', this.margins.left);
+         .text('CERTIFICATIONS', {
+           align: 'left'
+         });
+      
+      // Add underline for section header
+      doc.moveDown(0.1);
+      const lineY = doc.y;
+      doc.moveTo(this.margins.left, lineY)
+         .lineTo(this.pageWidth - this.margins.right, lineY)
+         .lineWidth(0.5)
+         .stroke();
       
       doc.moveDown(0.3);
 
-      resumeData.certifications.forEach(cert => {
-        const bulletX = this.margins.left;
-        const textX = this.margins.left + 15;
-        
-        let certText = '';
-        if (typeof cert === 'string') {
-          certText = cert;
-        } else {
-          certText = cert.name || cert.title || '';
-          if (cert.issuer) certText += ` - ${cert.issuer}`;
-          if (cert.date) certText += ` (${cert.date})`;
-        }
-        
-        doc.fontSize(10)
-           .font('Helvetica')
-           .text('•', bulletX, doc.y);
-        
-        doc.text(certText, textX, doc.y - 10, {
-          width: this.contentWidth - 15,
-          align: 'left'
-        });
-        
-        doc.moveDown(0.2);
+      const certTexts = resumeData.certifications.map(cert => {
+        if (typeof cert === 'string') return cert;
+        let text = cert.name || cert.title || '';
+        if (cert.issuer) text += ` - ${cert.issuer}`;
+        if (cert.date) text += ` (${cert.date})`;
+        return text;
       });
 
-      doc.moveDown(1);
+      doc.fontSize(8.5)
+         .font('Helvetica')
+         .list(certTexts, {
+           bulletRadius: 2,
+           textIndent: 10,
+           width: this.contentWidth - 10,
+           lineGap: 1
+         });
+
+      doc.moveDown(0.6);
     }
 
     // Projects
     if (resumeData.projects && resumeData.projects.length > 0) {
-      doc.fontSize(12)
+      doc.fontSize(9.5)
          .font('Helvetica-Bold')
-         .text('PROJECTS', this.margins.left);
+         .text('PROJECTS', {
+           align: 'left'
+         });
+      
+      // Add underline for section header
+      doc.moveDown(0.1);
+      const lineY = doc.y;
+      doc.moveTo(this.margins.left, lineY)
+         .lineTo(this.pageWidth - this.margins.right, lineY)
+         .lineWidth(0.5)
+         .stroke();
       
       doc.moveDown(0.3);
 
-      resumeData.projects.forEach(project => {
+      resumeData.projects.forEach((project, projIndex) => {
         const startY = doc.y;
 
         // Project name
         const projectName = typeof project === 'string' ? project : (project.name || project.title);
-        doc.fontSize(10)
+        doc.fontSize(8.5)
            .font('Helvetica-Bold')
-           .text(projectName, this.margins.left, startY);
+           .text(projectName, {
+             continued: false
+           });
 
         // Project date on same line (right-aligned)
         if (typeof project === 'object' && project.date) {
-          doc.fontSize(10)
+          doc.fontSize(8.5)
              .font('Helvetica')
              .text(project.date, this.margins.left, startY, {
                width: this.contentWidth,
@@ -385,108 +530,132 @@ class PDFGenerator {
 
         // Project description
         if (typeof project === 'object' && project.description) {
-          const bulletX = this.margins.left;
-          const textX = this.margins.left + 15;
-          
-          doc.fontSize(10)
+          doc.fontSize(8.5)
              .font('Helvetica')
-             .text('•', bulletX, doc.y);
-          
-          doc.text(project.description, textX, doc.y - 10, {
-            width: this.contentWidth - 15,
-            align: 'left'
-          });
+             .list([project.description], {
+               bulletRadius: 2,
+               textIndent: 10,
+               width: this.contentWidth - 10,
+               lineGap: 1
+             });
         }
 
-        doc.moveDown(0.5);
+        if (projIndex < resumeData.projects.length - 1) {
+          doc.moveDown(0.3);
+        }
       });
 
-      doc.moveDown(0.5);
+      doc.moveDown(0.6);
     }
 
     // Languages
     if (resumeData.languages && resumeData.languages.length > 0) {
-      doc.fontSize(12)
+      doc.fontSize(9.5)
          .font('Helvetica-Bold')
-         .text('LANGUAGES', this.margins.left);
+         .text('LANGUAGES', {
+           align: 'left'
+         });
+      
+      // Add underline for section header
+      doc.moveDown(0.1);
+      const lineY = doc.y;
+      doc.moveTo(this.margins.left, lineY)
+         .lineTo(this.pageWidth - this.margins.right, lineY)
+         .lineWidth(0.5)
+         .stroke();
       
       doc.moveDown(0.3);
 
       const languagesText = resumeData.languages.map(lang => {
-        // Handle string
         if (typeof lang === 'string') return lang;
         
-        // Handle object with different possible structures
         const name = lang.name || lang.language || lang.Language;
         const proficiency = lang.proficiency || lang.level || lang.Proficiency;
         
-        // Skip if no valid name found
         if (!name) return null;
         
-        // Return with or without proficiency
         return proficiency ? `${name} (${proficiency})` : name;
-      }).filter(Boolean).join(', '); // Filter out null values
+      }).filter(Boolean).join(', ');
 
-      // Only display if we have valid language text
       if (languagesText) {
-        doc.fontSize(10)
+        doc.fontSize(8.5)
            .font('Helvetica')
-           .text(languagesText, this.margins.left);
+           .text(languagesText, {
+             width: this.contentWidth,
+             lineGap: 1
+           });
 
-        doc.moveDown(1);
+        doc.moveDown(0.6);
       }
     }
 
     // Awards
     if (resumeData.awards && resumeData.awards.length > 0) {
-      doc.fontSize(12)
+      doc.fontSize(9.5)
          .font('Helvetica-Bold')
-         .text('AWARDS & HONORS', this.margins.left);
+         .text('AWARDS & HONORS', {
+           align: 'left'
+         });
+      
+      // Add underline for section header
+      doc.moveDown(0.1);
+      const lineY = doc.y;
+      doc.moveTo(this.margins.left, lineY)
+         .lineTo(this.pageWidth - this.margins.right, lineY)
+         .lineWidth(0.5)
+         .stroke();
       
       doc.moveDown(0.3);
 
-      resumeData.awards.forEach(award => {
-        const bulletX = this.margins.left;
-        const textX = this.margins.left + 15;
-        
-        const awardText = typeof award === 'string' ? award : 
-          (award.date ? `${award.name} (${award.date})` : award.name);
-        
-        doc.fontSize(10)
-           .font('Helvetica')
-           .text('•', bulletX, doc.y);
-        
-        doc.text(awardText, textX, doc.y - 10, {
-          width: this.contentWidth - 15,
-          align: 'left'
-        });
-        
-        doc.moveDown(0.2);
+      const awardTexts = resumeData.awards.map(award => {
+        if (typeof award === 'string') return award;
+        return award.date ? `${award.name} (${award.date})` : award.name;
       });
 
-      doc.moveDown(1);
+      doc.fontSize(8.5)
+         .font('Helvetica')
+         .list(awardTexts, {
+           bulletRadius: 2,
+           textIndent: 10,
+           width: this.contentWidth - 10,
+           lineGap: 1
+         });
+
+      doc.moveDown(0.6);
     }
 
     // Volunteer Experience
     if (resumeData.volunteer && resumeData.volunteer.length > 0) {
-      doc.fontSize(12)
+      doc.fontSize(9.5)
          .font('Helvetica-Bold')
-         .text('VOLUNTEER EXPERIENCE', this.margins.left);
+         .text('VOLUNTEER EXPERIENCE', {
+           align: 'left'
+         });
+      
+      // Add underline for section header
+      doc.moveDown(0.1);
+      const lineY = doc.y;
+      doc.moveTo(this.margins.left, lineY)
+         .lineTo(this.pageWidth - this.margins.right, lineY)
+         .lineWidth(0.5)
+         .stroke();
       
       doc.moveDown(0.3);
 
-      resumeData.volunteer.forEach(vol => {
+      resumeData.volunteer.forEach((vol, volIndex) => {
         const startY = doc.y;
 
-        // Organization name
-        const orgName = typeof vol === 'string' ? vol : (vol.organization || vol.name);
-        doc.fontSize(10)
+        // Role or Organization name
+        const orgName = typeof vol === 'string' ? vol : (vol.role || vol.organization || vol.name);
+        doc.fontSize(8.5)
            .font('Helvetica-Bold')
-           .text(orgName, this.margins.left, startY);
+           .text(orgName, {
+             continued: false
+           });
 
         // Date on same line (right-aligned)
         if (typeof vol === 'object' && vol.date) {
-          doc.fontSize(10)
+          doc.fontSize(8.5)
              .font('Helvetica')
              .text(vol.date, this.margins.left, startY, {
                width: this.contentWidth,
@@ -496,30 +665,31 @@ class PDFGenerator {
 
         doc.moveDown(0.2);
 
-        // Role
-        if (typeof vol === 'object' && vol.role) {
-          doc.fontSize(10)
-             .font('Helvetica-Oblique')
-             .text(vol.role, this.margins.left);
+        // Organization (if role was used above)
+        if (typeof vol === 'object' && vol.role && vol.organization) {
+          doc.fontSize(8.5)
+             .font('Helvetica')
+             .text(vol.organization, {
+               align: 'left'
+             });
           doc.moveDown(0.1);
         }
 
         // Description
         if (typeof vol === 'object' && vol.description) {
-          const bulletX = this.margins.left;
-          const textX = this.margins.left + 15;
-          
-          doc.fontSize(10)
+          doc.fontSize(8.5)
              .font('Helvetica')
-             .text('•', bulletX, doc.y);
-          
-          doc.text(vol.description, textX, doc.y - 10, {
-            width: this.contentWidth - 15,
-            align: 'left'
-          });
+             .list([vol.description], {
+               bulletRadius: 2,
+               textIndent: 10,
+               width: this.contentWidth - 10,
+               lineGap: 1
+             });
         }
 
-        doc.moveDown(0.5);
+        if (volIndex < resumeData.volunteer.length - 1) {
+          doc.moveDown(0.3);
+        }
       });
     }
   }

@@ -13,7 +13,9 @@ import {
   optimizeForJob,
   generateATSOptimizedPDF,
   analyzeUploadedResume,
-  buildResumeWithAI
+  buildResumeWithAI,
+  generateResumeFromText,
+  generateResumePDF
 } from '../controllers/resumeController.js';
 import { verifyToken, optionalAuth, subscriptionRateLimit } from '../middleware/index.js';
 
@@ -30,6 +32,10 @@ const resumeRateLimits = {
 router.post('/analyze', optionalAuth, uploadResumeFile, analyzeUploadedResume);
 router.post('/generate-ats-pdf', optionalAuth, uploadResumeFile, generateATSOptimizedPDF);
 router.post('/build-with-ai', optionalAuth, uploadResumeFile, buildResumeWithAI);
+
+// NEW: Text-based resume generation (no file upload)
+router.post('/generate-from-text', optionalAuth, generateResumeFromText);
+router.post('/generate-pdf', optionalAuth, generateResumePDF);
 
 // Apply authentication to remaining routes
 router.use(verifyToken);

@@ -32,7 +32,9 @@ import {
   Dialog,
   DialogTitle,
   DialogContent,
-  DialogActions
+  DialogActions,
+  CircularProgress,
+  Link
 } from '@mui/material';
 import {
   Search,
@@ -50,9 +52,13 @@ import {
   Delete,
   Visibility,
   Send as ApplyIcon,
-  ArrowBack
+  ArrowBack,
+  OpenInNew,
+  Psychology
 } from '@mui/icons-material';
 import { useBotContext } from '../BotRouter';
+import axios from 'axios';
+import toast from 'react-hot-toast';
 
 const JobFinder = () => {
   const { goToMain } = useBotContext();
@@ -142,29 +148,64 @@ const JobFinder = () => {
   }, []);
 
   const handleSearch = async () => {
+    if (!searchCriteria.keywords && !searchCriteria.location) {
+      toast.error('Please enter keywords or location to search');
+      return;
+    }
+
     setLoading(true);
     
-    // Simulate API call
-    await new Promise(resolve => setTimeout(resolve, 1500));
-    
-    // Filter mock jobs based on criteria
-    let filtered = mockJobs.filter(job => {
-      if (searchCriteria.keywords && !job.title.toLowerCase().includes(searchCriteria.keywords.toLowerCase())) return false;
-      if (searchCriteria.location && !job.location.toLowerCase().includes(searchCriteria.location.toLowerCase())) return false;
-      if (searchCriteria.jobType && job.type !== searchCriteria.jobType) return false;
-      if (searchCriteria.remote && !job.remote) return false;
-      if (searchCriteria.company && !job.company.toLowerCase().includes(searchCriteria.company.toLowerCase())) return false;
-      return true;
-    });
+    try {
+      // Call Gemini AI job search endpoint
+      const response = await axios.post('http://localhost:5002/api/v1/external-jobs/search-ai', {
+        keywords: searchCriteria.keywords,
+        location: searchCriteria.location,
+        jobType: searchCriteria.jobType,
+        experienceLevel: searchCriteria.experience,
+        remote: searchCriteria.remote,
+        salaryMin: searchCriteria.salaryMin,
+        salaryMax: searchCriteria.salaryMax,
+        limit: 10
+      });
 
-    setJobResults(filtered);
-    setLoading(false);
+      if (response.data.success) {
+        const jobs = response.data.data.jobs.map((job, index) => ({
+          id: Date.now() + index,
+          title: job.title || 'Untitled Position',
+          company: job.company || 'Company Name Not Available',
+          location: job.location || 'Location not specified',
+          type: job.type || 'Full-time',
+          salary: job.salary || { min: null, max: null, currency: 'USD' },
+          remote: job.remote || false,
+          posted: job.posted || 'Recently',
+          description: job.description || 'No description available',
+          requirements: Array.isArray(job.requirements) ? job.requirements : [],
+          benefits: Array.isArray(job.benefits) ? job.benefits : [],
+          matchScore: job.matchScore || 85,
+          companyLogo: (job.company || 'UN').substring(0, 2).toUpperCase(),
+          source: job.source || 'Unknown',
+          url: job.url || ''
+        }));
+
+        setJobResults(jobs);
+        toast.success(`Found ${jobs.length} jobs using AI!`);
+      } else {
+        toast.error('Failed to find jobs. Please try again.');
+        setJobResults([]);
+      }
+    } catch (error) {
+      console.error('Error searching jobs:', error);
+      toast.error('Failed to search jobs. Please try again.');
+      setJobResults([]);
+    } finally {
+      setLoading(false);
+    }
 
     // Add to search history
     const newSearch = {
       id: Date.now(),
       criteria: { ...searchCriteria },
-      resultsCount: filtered.length,
+      resultsCount: jobResults.length,
       date: new Date().toLocaleDateString()
     };
     const updatedHistory = [newSearch, ...searchHistory.slice(0, 9)];
@@ -196,10 +237,22 @@ const JobFinder = () => {
   };
 
   const formatSalary = (salary) => {
-    if (salary.min === salary.max) {
-      return `$${salary.min.toLocaleString()}`;
+    if (!salary || (!salary.min && !salary.max)) {
+      return 'Salary not specified';
     }
-    return `$${salary.min.toLocaleString()} - $${salary.max.toLocaleString()}`;
+    if (salary.min && salary.max) {
+      if (salary.min === salary.max) {
+        return `$${salary.min.toLocaleString()}`;
+      }
+      return `$${salary.min.toLocaleString()} - $${salary.max.toLocaleString()}`;
+    }
+    if (salary.min) {
+      return `From $${salary.min.toLocaleString()}`;
+    }
+    if (salary.max) {
+      return `Up to $${salary.max.toLocaleString()}`;
+    }
+    return 'Salary not specified';
   };
 
   const renderSearchTab = () => (
@@ -208,27 +261,32 @@ const JobFinder = () => {
       <Grid item xs={12} md={4}>
         <Card>
           <CardContent>
-            <Typography variant="h6" gutterBottom>
-              <FilterList sx={{ mr: 1, verticalAlign: 'middle' }} />
-              Search Filters
+            <Typography variant="h6" gutterBottom sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+              <Psychology color="primary" />
+              AI Job Search
+            </Typography>
+            <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+              Powered by Gemini AI - Searches the latest jobs from across the internet
             </Typography>
             
             <TextField
               fullWidth
-              label="Keywords"
+              label="Keywords (Required)"
               value={searchCriteria.keywords}
               onChange={(e) => setSearchCriteria(prev => ({ ...prev, keywords: e.target.value }))}
-              placeholder="e.g., React Developer"
+              placeholder="e.g., React Developer, Product Manager"
               sx={{ mb: 2 }}
+              required
             />
 
             <TextField
               fullWidth
-              label="Location"
+              label="Location (Recommended)"
               value={searchCriteria.location}
               onChange={(e) => setSearchCriteria(prev => ({ ...prev, location: e.target.value }))}
-              placeholder="e.g., San Francisco, CA"
+              placeholder="e.g., San Francisco, CA or Remote"
               sx={{ mb: 2 }}
+              helperText="City, state, or 'Remote' for remote jobs"
             />
 
             <FormControl fullWidth sx={{ mb: 2 }}>
@@ -297,13 +355,19 @@ const JobFinder = () => {
             <Button
               variant="contained"
               fullWidth
-              startIcon={<Search />}
+              startIcon={loading ? <CircularProgress size={20} color="inherit" /> : <Psychology />}
               onClick={handleSearch}
-              disabled={loading}
+              disabled={loading || (!searchCriteria.keywords && !searchCriteria.location)}
               size="large"
+              sx={{ mt: 1 }}
             >
-              {loading ? 'Searching...' : 'Search Jobs'}
+              {loading ? 'Searching with AI...' : 'Search Jobs with AI'}
             </Button>
+            {(!searchCriteria.keywords && !searchCriteria.location) && (
+              <Typography variant="caption" color="error" sx={{ mt: 1, display: 'block', textAlign: 'center' }}>
+                Please enter keywords or location
+              </Typography>
+            )}
           </CardContent>
         </Card>
       </Grid>
@@ -312,23 +376,39 @@ const JobFinder = () => {
       <Grid item xs={12} md={8}>
         <Box sx={{ mb: 2, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <Typography variant="h6">
-            Job Results {jobResults.length > 0 && `(${jobResults.length} found)`}
+            <Psychology sx={{ mr: 1, verticalAlign: 'middle' }} />
+            AI Job Results {jobResults.length > 0 && `(${jobResults.length} found)`}
           </Typography>
           {jobResults.length > 0 && (
-            <Button startIcon={<Refresh />} onClick={handleSearch} disabled={loading}>
-              Refresh
+            <Button startIcon={<Search />} onClick={handleSearch} disabled={loading} variant="outlined">
+              New Search
             </Button>
           )}
         </Box>
 
         {jobResults.length === 0 && !loading ? (
           <Paper sx={{ p: 4, textAlign: 'center' }}>
-            <Work sx={{ fontSize: 64, color: 'text.secondary', mb: 2 }} />
+            <Psychology sx={{ fontSize: 64, color: 'primary.main', mb: 2 }} />
             <Typography variant="h6" gutterBottom>
-              Ready to Find Your Next Job?
+              Ready to Find Your Next Job with AI?
             </Typography>
-            <Typography variant="body1" color="text.secondary">
-              Use the filters on the left to search for jobs that match your criteria.
+            <Typography variant="body1" color="text.secondary" paragraph>
+              Gemini AI will search the latest job postings from across the internet
+            </Typography>
+            <Typography variant="body2" color="text.secondary">
+              ✨ Real-time job search from multiple sources<br/>
+              🤖 AI-powered matching and recommendations<br/>
+              🔗 Direct links to apply
+            </Typography>
+          </Paper>
+        ) : loading ? (
+          <Paper sx={{ p: 4, textAlign: 'center' }}>
+            <CircularProgress sx={{ mb: 2 }} />
+            <Typography variant="h6" gutterBottom>
+              AI is searching the internet for jobs...
+            </Typography>
+            <Typography variant="body2" color="text.secondary">
+              This may take a moment as we search across multiple job boards
             </Typography>
           </Paper>
         ) : (
@@ -371,6 +451,17 @@ const JobFinder = () => {
                         </Box>
                         <Typography variant="body2" color="text.secondary">
                           {formatSalary(job.salary)} • Posted {job.posted}
+                          {job.source && (
+                            <>
+                              {' • '}
+                              <Chip 
+                                label={job.source} 
+                                size="small" 
+                                variant="outlined" 
+                                sx={{ ml: 0.5, height: 20 }}
+                              />
+                            </>
+                          )}
                         </Typography>
                       </Box>
                     </Box>
@@ -403,14 +494,16 @@ const JobFinder = () => {
                 </CardContent>
 
                 <CardActions sx={{ px: 2, pb: 2 }}>
-                  <Button
-                    variant="contained"
-                    startIcon={<ApplyIcon />}
-                    onClick={() => handleApply(job.id)}
-                    disabled={appliedJobs.has(job.id)}
-                  >
-                    {appliedJobs.has(job.id) ? 'Applied' : 'Apply'}
-                  </Button>
+                  {job.url && (
+                    <Button
+                      variant="contained"
+                      startIcon={<OpenInNew />}
+                      onClick={() => window.open(job.url, '_blank')}
+                      color="primary"
+                    >
+                      View & Apply
+                    </Button>
+                  )}
                   <Button
                     variant="outlined"
                     startIcon={<Visibility />}
@@ -419,7 +512,7 @@ const JobFinder = () => {
                       setShowJobDetails(true);
                     }}
                   >
-                    View Details
+                    Details
                   </Button>
                   <IconButton
                     onClick={() => toggleSaveJob(job)}
@@ -602,13 +695,13 @@ const JobFinder = () => {
           >
             Back to Chat
           </Button>
-          <Search color="primary" />
+          <Psychology color="primary" />
           <Box sx={{ flex: 1 }}>
             <Typography variant="h6" sx={{ fontWeight: 700 }}>
-              Job Finder
+              AI Job Finder
             </Typography>
             <Typography variant="body2" color="text.secondary">
-              Search and track job opportunities
+              Powered by Gemini - Search real jobs from the internet
             </Typography>
           </Box>
         </Box>
@@ -699,6 +792,11 @@ const JobFinder = () => {
                     <Typography variant="body2" gutterBottom>
                       <strong>Posted:</strong> {selectedJob.posted}
                     </Typography>
+                    {selectedJob.source && (
+                      <Typography variant="body2" gutterBottom>
+                        <strong>Source:</strong> {selectedJob.source}
+                      </Typography>
+                    )}
                     <Typography variant="body2" gutterBottom>
                       <strong>Match Score:</strong> {selectedJob.matchScore}%
                     </Typography>
@@ -715,17 +813,21 @@ const JobFinder = () => {
               >
                 {savedJobs.find(saved => saved.id === selectedJob.id) ? 'Saved' : 'Save Job'}
               </Button>
-              <Button
-                variant="contained"
-                startIcon={<ApplyIcon />}
-                onClick={() => {
-                  handleApply(selectedJob.id);
-                  setShowJobDetails(false);
-                }}
-                disabled={appliedJobs.has(selectedJob.id)}
-              >
-                {appliedJobs.has(selectedJob.id) ? 'Applied' : 'Apply Now'}
-              </Button>
+              {selectedJob.url && (
+                <Button
+                  variant="contained"
+                  startIcon={<OpenInNew />}
+                  onClick={() => window.open(selectedJob.url, '_blank', 'noopener,noreferrer')}
+                  sx={{
+                    bgcolor: 'primary.main',
+                    '&:hover': {
+                      bgcolor: 'primary.dark',
+                    }
+                  }}
+                >
+                  View & Apply
+                </Button>
+              )}
             </DialogActions>
           </>
         )}

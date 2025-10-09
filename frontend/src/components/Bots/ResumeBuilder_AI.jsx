@@ -1,87 +1,75 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState } from 'react';
 import {
   Box,
   Paper,
   Typography,
   Button,
+  TextField,
   Grid,
   Card,
   CardContent,
   LinearProgress,
   Alert,
   Chip,
+  Divider,
   List,
   ListItem,
-  ListItemIcon,
-  ListItemText,
   Accordion,
   AccordionSummary,
   AccordionDetails,
-  TextField,
-  Select,
-  MenuItem,
-  FormControl,
-  InputLabel
+  InputAdornment,
+  Stack
 } from '@mui/material';
 import {
   Edit,
-  CloudUpload,
   CheckCircle,
   AutoFixHigh,
   Download,
-  FilePresent,
-  TrendingUp,
   ArrowBack,
+  RefreshOutlined,
   ExpandMore,
+  Language,
+  EmojiEvents,
   Work,
   Code,
-  School,
-  EmojiEvents,
-  Language
+  Person,
+  Email,
+  Phone,
+  LocationOn,
+  BusinessCenter,
+  Business
 } from '@mui/icons-material';
-import { useDropzone } from 'react-dropzone';
 import { useBotContext } from '../BotRouter';
+import axios from 'axios';
 
-const ResumeBuilderAI = () => {
+const ResumeBuilder_AI = () => {
   const { goToMain } = useBotContext();
-  const [uploadedFile, setUploadedFile] = useState(null);
+  const [step, setStep] = useState(1);
   const [processing, setProcessing] = useState(false);
-  const [originalResume, setOriginalResume] = useState(null);
-  const [optimizedResume, setOptimizedResume] = useState(null);
   const [error, setError] = useState('');
-  
-  // User input for optimization
-  const [targetRole, setTargetRole] = useState('');
-  const [yearsExperience, setYearsExperience] = useState('');
-  const [industry, setIndustry] = useState('');
+  const [generatedResume, setGeneratedResume] = useState(null);
 
-  const onDrop = useCallback((acceptedFiles) => {
-    const file = acceptedFiles[0];
-    if (file) {
-      if (file.size > 10 * 1024 * 1024) {
-        setError('File size must be less than 10MB');
-        return;
-      }
-      setUploadedFile(file);
-      setError('');
-      setOriginalResume(null);
-      setOptimizedResume(null);
-    }
-  }, []);
-
-  const { getRootProps, getInputProps, isDragActive } = useDropzone({
-    onDrop,
-    accept: {
-      'application/pdf': ['.pdf'],
-      'application/msword': ['.doc'],
-      'application/vnd.openxmlformats-officedocument.wordprocessingml.document': ['.docx']
-    },
-    multiple: false
+  const [formData, setFormData] = useState({
+    aboutMe: '',
+    name: '',
+    email: '',
+    phone: '',
+    location: '',
+    targetRole: '',
+    yearsExperience: '',
+    industry: ''
   });
 
-  const handleBuildWithAI = async () => {
-    if (!uploadedFile) {
-      setError('Please upload a resume file');
+  const handleInputChange = (e) => {
+    setFormData({
+      ...formData,
+      [e.target.name]: e.target.value
+    });
+  };
+
+  const handleGenerateResume = async () => {
+    if (!formData.aboutMe || formData.aboutMe.trim().length < 50) {
+      setError('Please provide at least 50 characters about yourself');
       return;
     }
 
@@ -89,104 +77,415 @@ const ResumeBuilderAI = () => {
     setError('');
 
     try {
-      const formData = new FormData();
-      formData.append('resume', uploadedFile);
-      if (targetRole) formData.append('targetRole', targetRole);
-      if (yearsExperience) formData.append('yearsExperience', yearsExperience);
-      if (industry) formData.append('industry', industry);
-
-      console.log('🤖 Building resume with AI...');
-
-      const response = await fetch('http://localhost:5002/api/v1/resumes/build-with-ai', {
-        method: 'POST',
-        body: formData,
-      });
-
-      if (!response.ok) {
-        const errorData = await response.json().catch(() => ({ message: 'Failed to build resume' }));
-        throw new window.Error(errorData.message || 'Failed to build resume');
-      }
-
-      const data = await response.json();
-      console.log('✅ Resume built successfully:', data);
-
-      if (data.success) {
-        setOriginalResume(data.data.originalResume);
-        setOptimizedResume(data.data.optimizedResume);
+      const response = await axios.post('http://localhost:5002/api/v1/resumes/generate-from-text', formData);
+      
+      if (response.data.success) {
+        setGeneratedResume(response.data.data.resume);
+        setStep(2);
       } else {
-        throw new window.Error('Invalid response format');
+        setError(response.data.message || 'Failed to generate resume');
       }
-
     } catch (err) {
-      console.error('Build error:', err);
-      setError(`Failed to build resume: ${err.message}`);
+      console.error('Generate resume error:', err);
+      setError(err.response?.data?.message || 'Failed to generate resume. Please try again.');
     } finally {
       setProcessing(false);
     }
   };
 
   const handleDownloadPDF = async () => {
-    if (!optimizedResume) return;
+    if (!generatedResume) return;
 
     try {
-      // Create FormData with optimized resume data
-      const formData = new FormData();
-      
-      // Create a temporary file from the original
-      const blob = new Blob([JSON.stringify(optimizedResume)], { type: 'application/json' });
-      const tempFile = new File([blob], 'resume.json', { type: 'application/json' });
-      formData.append('resume', tempFile);
+      const response = await axios.post('http://localhost:5002/api/v1/resumes/generate-pdf', 
+        { resumeData: generatedResume },
+        { responseType: 'blob' }
+      );
 
-      console.log('📥 Generating PDF...');
-
-      const response = await fetch('http://localhost:5002/api/v1/resumes/generate-ats-pdf', {
-        method: 'POST',
-        body: formData,
-      });
-
-      if (!response.ok) {
-        throw new window.Error('Failed to generate PDF');
-      }
-
-      // Download the PDF
-      const blob2 = await response.blob();
-      const url = window.URL.createObjectURL(blob2);
-      
+      const url = window.URL.createObjectURL(new Blob([response.data]));
       const link = document.createElement('a');
       link.href = url;
-      link.download = `${optimizedResume.personalInfo?.name?.replace(/\s+/g, '_') || 'optimized'}_resume.pdf`;
+      link.setAttribute('download', `${generatedResume.personalInfo.name.replace(/\s+/g, '_')}_Resume.pdf`);
       document.body.appendChild(link);
       link.click();
-      document.body.removeChild(link);
-      window.URL.revokeObjectURL(url);
-      
-      console.log('✅ PDF downloaded!');
-
-    } catch (err) {
-      console.error('Download error:', err);
-      setError(`Failed to download PDF: ${err.message}`);
+      link.remove();
+    } catch (error) {
+      console.error('Error downloading PDF:', error);
+      setError('Failed to download PDF. Please try again.');
     }
   };
 
   const handleStartOver = () => {
-    setUploadedFile(null);
-    setOriginalResume(null);
-    setOptimizedResume(null);
+    setStep(1);
+    setGeneratedResume(null);
+    setFormData({
+      aboutMe: '',
+      name: '',
+      email: '',
+      phone: '',
+      location: '',
+      targetRole: '',
+      yearsExperience: '',
+      industry: ''
+    });
     setError('');
-    setTargetRole('');
-    setYearsExperience('');
-    setIndustry('');
   };
+
+  const renderInputForm = () => (
+    <Box sx={{ maxWidth: 800, mx: 'auto', py: 3 }}>
+      <Card>
+        <CardContent>
+          <Typography variant="h6" gutterBottom sx={{ mb: 3 }}>
+            Tell us about yourself
+          </Typography>
+
+          <Stack spacing={3}>
+            <TextField
+              fullWidth
+              multiline
+              rows={8}
+              label="About You *"
+              name="aboutMe"
+              value={formData.aboutMe}
+              onChange={handleInputChange}
+              placeholder="Tell us about your work experience, skills, education, achievements, projects, and career goals..."
+              helperText={`${formData.aboutMe.length} characters (minimum 50 required)`}
+              error={formData.aboutMe.length > 0 && formData.aboutMe.length < 50}
+            />
+
+            <Divider />
+
+            <Typography variant="subtitle1" sx={{ fontWeight: 600, mt: 2 }}>
+              Personal Information (Optional)
+            </Typography>
+
+            <Grid container spacing={2}>
+              <Grid item xs={12} sm={6}>
+                <TextField
+                  fullWidth
+                  label="Full Name"
+                  name="name"
+                  value={formData.name}
+                  onChange={handleInputChange}
+                  InputProps={{
+                    startAdornment: (
+                      <InputAdornment position="start">
+                        <Person fontSize="small" />
+                      </InputAdornment>
+                    ),
+                  }}
+                  placeholder="John Doe"
+                />
+              </Grid>
+
+              <Grid item xs={12} sm={6}>
+                <TextField
+                  fullWidth
+                  label="Email"
+                  name="email"
+                  type="email"
+                  value={formData.email}
+                  onChange={handleInputChange}
+                  InputProps={{
+                    startAdornment: (
+                      <InputAdornment position="start">
+                        <Email fontSize="small" />
+                      </InputAdornment>
+                    ),
+                  }}
+                  placeholder="john@example.com"
+                />
+              </Grid>
+
+              <Grid item xs={12} sm={6}>
+                <TextField
+                  fullWidth
+                  label="Phone"
+                  name="phone"
+                  value={formData.phone}
+                  onChange={handleInputChange}
+                  InputProps={{
+                    startAdornment: (
+                      <InputAdornment position="start">
+                        <Phone fontSize="small" />
+                      </InputAdornment>
+                    ),
+                  }}
+                  placeholder="+1 (555) 123-4567"
+                />
+              </Grid>
+
+              <Grid item xs={12} sm={6}>
+                <TextField
+                  fullWidth
+                  label="Location"
+                  name="location"
+                  value={formData.location}
+                  onChange={handleInputChange}
+                  InputProps={{
+                    startAdornment: (
+                      <InputAdornment position="start">
+                        <LocationOn fontSize="small" />
+                      </InputAdornment>
+                    ),
+                  }}
+                  placeholder="San Francisco, CA"
+                />
+              </Grid>
+            </Grid>
+
+            <Divider />
+
+            <Typography variant="subtitle1" sx={{ fontWeight: 600, mt: 2 }}>
+              Target Position (Optional)
+            </Typography>
+
+            <Grid container spacing={2}>
+              <Grid item xs={12} sm={6}>
+                <TextField
+                  fullWidth
+                  label="Target Role"
+                  name="targetRole"
+                  value={formData.targetRole}
+                  onChange={handleInputChange}
+                  InputProps={{
+                    startAdornment: (
+                      <InputAdornment position="start">
+                        <BusinessCenter fontSize="small" />
+                      </InputAdornment>
+                    ),
+                  }}
+                  placeholder="Software Engineer"
+                />
+              </Grid>
+
+              <Grid item xs={12} sm={6}>
+                <TextField
+                  fullWidth
+                  label="Years of Experience"
+                  name="yearsExperience"
+                  value={formData.yearsExperience}
+                  onChange={handleInputChange}
+                  placeholder="5"
+                />
+              </Grid>
+
+              <Grid item xs={12}>
+                <TextField
+                  fullWidth
+                  label="Industry"
+                  name="industry"
+                  value={formData.industry}
+                  onChange={handleInputChange}
+                  InputProps={{
+                    startAdornment: (
+                      <InputAdornment position="start">
+                        <Business fontSize="small" />
+                      </InputAdornment>
+                    ),
+                  }}
+                  placeholder="Technology, Healthcare, Finance, etc."
+                />
+              </Grid>
+            </Grid>
+
+            {error && (
+              <Alert severity="error" sx={{ mt: 2 }}>
+                {error}
+              </Alert>
+            )}
+
+            <Button
+              variant="contained"
+              size="large"
+              startIcon={<AutoFixHigh />}
+              onClick={handleGenerateResume}
+              disabled={processing || formData.aboutMe.length < 50}
+              sx={{ mt: 2 }}
+            >
+              {processing ? 'Generating Resume...' : 'Generate Professional Resume'}
+            </Button>
+
+            {processing && (
+              <Box sx={{ mt: 2 }}>
+                <Typography variant="body2" color="text.secondary" gutterBottom>
+                  Our AI is crafting your professional resume...
+                </Typography>
+                <LinearProgress />
+              </Box>
+            )}
+          </Stack>
+        </CardContent>
+      </Card>
+    </Box>
+  );
+
+  const renderResumePreview = () => (
+    <Box sx={{ py: 2 }}>
+      <Grid container spacing={3}>
+        <Grid item xs={12} md={4}>
+          <Card sx={{ position: 'sticky', top: 16 }}>
+            <CardContent>
+              <Typography variant="h6" gutterBottom sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                <CheckCircle color="success" />
+                Resume Generated!
+              </Typography>
+
+              <Typography variant="body2" color="text.secondary" paragraph>
+                Your professional resume has been created with AI-powered optimization.
+              </Typography>
+
+              <Divider sx={{ my: 2 }} />
+
+              <Stack spacing={2}>
+                <Button
+                  variant="contained"
+                  fullWidth
+                  startIcon={<Download />}
+                  onClick={handleDownloadPDF}
+                  size="large"
+                >
+                  Download PDF
+                </Button>
+
+                <Button
+                  variant="outlined"
+                  fullWidth
+                  startIcon={<RefreshOutlined />}
+                  onClick={handleStartOver}
+                >
+                  Create Another Resume
+                </Button>
+              </Stack>
+            </CardContent>
+          </Card>
+        </Grid>
+
+        <Grid item xs={12} md={8}>
+          <Card>
+            <CardContent>
+              <Typography variant="h6" gutterBottom sx={{ mb: 3 }}>
+                Resume Preview
+              </Typography>
+
+              <Box sx={{ mb: 3, pb: 2, borderBottom: '2px solid', borderColor: 'divider' }}>
+                <Typography variant="h4" gutterBottom sx={{ fontWeight: 700 }}>
+                  {generatedResume.personalInfo.name}
+                </Typography>
+                <Typography variant="body2" color="text.secondary">
+                  {generatedResume.personalInfo.email} | {generatedResume.personalInfo.phone}
+                </Typography>
+                <Typography variant="body2" color="text.secondary">
+                  {generatedResume.personalInfo.location}
+                </Typography>
+              </Box>
+
+              <Accordion defaultExpanded>
+                <AccordionSummary expandIcon={<ExpandMore />}>
+                  <Typography variant="h6" sx={{ fontWeight: 600 }}>
+                    Professional Summary
+                  </Typography>
+                </AccordionSummary>
+                <AccordionDetails>
+                  <Typography variant="body2" paragraph>
+                    {generatedResume.summary}
+                  </Typography>
+                </AccordionDetails>
+              </Accordion>
+
+              {generatedResume.experience && generatedResume.experience.length > 0 && (
+                <Accordion defaultExpanded>
+                  <AccordionSummary expandIcon={<ExpandMore />}>
+                    <Typography variant="h6" sx={{ fontWeight: 600, display: 'flex', alignItems: 'center', gap: 1 }}>
+                      <Work fontSize="small" />
+                      Experience
+                    </Typography>
+                  </AccordionSummary>
+                  <AccordionDetails>
+                    {generatedResume.experience.map((exp, index) => (
+                      <Box key={index} sx={{ mb: 3 }}>
+                        <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>
+                          {exp.position} | {exp.company}
+                        </Typography>
+                        <Typography variant="body2" color="text.secondary">
+                          {exp.startDate} - {exp.endDate}
+                        </Typography>
+                        <List dense sx={{ pl: 2 }}>
+                          {exp.achievements.map((achievement, idx) => (
+                            <ListItem key={idx} sx={{ pl: 0, py: 0.5, display: 'list-item' }}>
+                              <Typography variant="body2">{achievement}</Typography>
+                            </ListItem>
+                          ))}
+                        </List>
+                      </Box>
+                    ))}
+                  </AccordionDetails>
+                </Accordion>
+              )}
+
+              {generatedResume.skills && (
+                <Accordion defaultExpanded>
+                  <AccordionSummary expandIcon={<ExpandMore />}>
+                    <Typography variant="h6" sx={{ fontWeight: 600, display: 'flex', alignItems: 'center', gap: 1 }}>
+                      <Code fontSize="small" />
+                      Skills
+                    </Typography>
+                  </AccordionSummary>
+                  <AccordionDetails>
+                    <Stack spacing={2}>
+                      {generatedResume.skills.technical && generatedResume.skills.technical.length > 0 && (
+                        <Box>
+                          <Typography variant="subtitle2" gutterBottom sx={{ fontWeight: 600 }}>
+                            Technical Skills
+                          </Typography>
+                          <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
+                            {generatedResume.skills.technical.map((skill, index) => (
+                              <Chip key={index} label={skill} size="small" variant="outlined" color="primary" />
+                            ))}
+                          </Box>
+                        </Box>
+                      )}
+                    </Stack>
+                  </AccordionDetails>
+                </Accordion>
+              )}
+
+              {generatedResume.education && generatedResume.education.length > 0 && (
+                <Accordion>
+                  <AccordionSummary expandIcon={<ExpandMore />}>
+                    <Typography variant="h6" sx={{ fontWeight: 600 }}>
+                      Education
+                    </Typography>
+                  </AccordionSummary>
+                  <AccordionDetails>
+                    {generatedResume.education.map((edu, index) => (
+                      <Box key={index} sx={{ mb: 1 }}>
+                        <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>
+                          {edu.degree}{edu.fieldOfStudy ? ` in ${edu.fieldOfStudy}` : ''}
+                        </Typography>
+                        <Typography variant="body2" color="text.secondary">
+                          {edu.institution}
+                        </Typography>
+                      </Box>
+                    ))}
+                  </AccordionDetails>
+                </Accordion>
+              )}
+            </CardContent>
+          </Card>
+        </Grid>
+      </Grid>
+    </Box>
+  );
 
   return (
     <Box sx={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
-      {/* Header */}
       <Paper sx={{ 
         p: 2, 
         borderRadius: 0, 
         borderBottom: '1px solid', 
         borderColor: 'divider',
-        background: (t) => (t.palette.mode === 'dark' ? 'rgba(15, 23, 42, 0.6)' : 'rgba(255,255,255,0.8)'),
+        background: (t) => (t.palette.mode === 'dark' ? 'rgba(26, 29, 26, 0.95)' : 'rgba(255,255,255,0.95)'),
         backdropFilter: 'saturate(180%) blur(8px)'
       }}>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
@@ -195,395 +494,28 @@ const ResumeBuilderAI = () => {
             onClick={goToMain}
             variant="outlined"
             size="small"
-            sx={{ borderRadius: 2, textTransform: 'none', fontWeight: 600 }}
+            sx={{ borderRadius: 1.5 }}
           >
             Back to Chat
           </Button>
           <Edit color="primary" />
           <Box sx={{ flex: 1 }}>
-            <Typography variant="h6" sx={{ fontWeight: 700 }}>
+            <Typography variant="h6" sx={{ fontWeight: 600 }}>
               AI Resume Builder
             </Typography>
             <Typography variant="body2" color="text.secondary">
-              Upload your resume and let AI create a professional, optimized version
+              Describe yourself and let AI create a professional resume
             </Typography>
           </Box>
         </Box>
       </Paper>
 
-      {/* Content */}
       <Box sx={{ flex: 1, overflow: 'auto', p: 3 }}>
-        {!optimizedResume ? (
-          <Grid container spacing={3}>
-            {/* Upload Section */}
-            <Grid item xs={12} md={6}>
-              <Card>
-                <CardContent>
-                  <Typography variant="h6" gutterBottom>
-                    Upload Your Resume
-                  </Typography>
-                  
-                  <Paper
-                    {...getRootProps()}
-                    sx={{
-                      p: 3,
-                      textAlign: 'center',
-                      border: '2px dashed',
-                      borderColor: isDragActive ? 'primary.main' : 'divider',
-                      bgcolor: isDragActive ? 'action.hover' : 'background.default',
-                      cursor: 'pointer',
-                      mb: 2,
-                      transition: 'all 0.2s ease'
-                    }}
-                  >
-                    <input {...getInputProps()} />
-                    <CloudUpload sx={{ fontSize: 48, color: 'text.secondary', mb: 1 }} />
-                    <Typography variant="body1" gutterBottom>
-                      {isDragActive ? 'Drop here...' : 'Drag & drop your resume or click'}
-                    </Typography>
-                    <Typography variant="body2" color="text.secondary">
-                      PDF, DOC, DOCX (max 10MB)
-                    </Typography>
-                  </Paper>
-
-                  {uploadedFile && (
-                    <Alert severity="success" icon={<FilePresent />} sx={{ mb: 2 }}>
-                      <Typography variant="body2">
-                        <strong>{uploadedFile.name}</strong> ({(uploadedFile.size / 1024 / 1024).toFixed(1)} MB)
-                      </Typography>
-                    </Alert>
-                  )}
-
-                  {error && (
-                    <Alert severity="error" sx={{ mb: 2 }}>
-                      {error}
-                    </Alert>
-                  )}
-                </CardContent>
-              </Card>
-            </Grid>
-
-            {/* Optimization Options */}
-            <Grid item xs={12} md={6}>
-              <Card>
-                <CardContent>
-                  <Typography variant="h6" gutterBottom>
-                    Optimization Options (Optional)
-                  </Typography>
-                  <Typography variant="body2" color="text.secondary" gutterBottom sx={{ mb: 2 }}>
-                    Help AI tailor your resume for specific roles
-                  </Typography>
-                  
-                  <TextField
-                    fullWidth
-                    label="Target Role"
-                    value={targetRole}
-                    onChange={(e) => setTargetRole(e.target.value)}
-                    placeholder="e.g., Senior Software Engineer"
-                    sx={{ mb: 2 }}
-                  />
-
-                  <FormControl fullWidth sx={{ mb: 2 }}>
-                    <InputLabel>Years of Experience</InputLabel>
-                    <Select
-                      value={yearsExperience}
-                      onChange={(e) => setYearsExperience(e.target.value)}
-                      label="Years of Experience"
-                    >
-                      <MenuItem value="">Not specified</MenuItem>
-                      <MenuItem value="0-2">0-2 years</MenuItem>
-                      <MenuItem value="3-5">3-5 years</MenuItem>
-                      <MenuItem value="5-10">5-10 years</MenuItem>
-                      <MenuItem value="10+">10+ years</MenuItem>
-                    </Select>
-                  </FormControl>
-
-                  <TextField
-                    fullWidth
-                    label="Industry"
-                    value={industry}
-                    onChange={(e) => setIndustry(e.target.value)}
-                    placeholder="e.g., Technology, Finance, Healthcare"
-                    sx={{ mb: 3 }}
-                  />
-
-                  <Button
-                    variant="contained"
-                    size="large"
-                    fullWidth
-                    onClick={handleBuildWithAI}
-                    disabled={!uploadedFile || processing}
-                    startIcon={processing ? null : <AutoFixHigh />}
-                    sx={{ py: 1.5 }}
-                  >
-                    {processing ? 'Building with AI...' : 'Build Optimized Resume'}
-                  </Button>
-
-                  {processing && (
-                    <Box sx={{ mt: 2 }}>
-                      <Typography variant="body2" color="text.secondary" align="center" gutterBottom>
-                        AI is analyzing and optimizing your resume...
-                      </Typography>
-                      <LinearProgress />
-                    </Box>
-                  )}
-                </CardContent>
-              </Card>
-            </Grid>
-          </Grid>
-        ) : (
-          <Grid container spacing={3}>
-            {/* Optimizations Summary */}
-            <Grid item xs={12} md={4}>
-              <Card>
-                <CardContent>
-                  <Typography variant="h6" gutterBottom sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                    <TrendingUp color="success" />
-                    AI Improvements
-                  </Typography>
-                  
-                  {optimizedResume.optimizationsSummary && (
-                    <List dense>
-                      {optimizedResume.optimizationsSummary.map((opt, index) => (
-                        <ListItem key={index} sx={{ pl: 0 }}>
-                          <ListItemIcon sx={{ minWidth: 32 }}>
-                            <CheckCircle color="success" fontSize="small" />
-                          </ListItemIcon>
-                          <ListItemText 
-                            primary={opt}
-                            primaryTypographyProps={{ variant: 'body2' }}
-                          />
-                        </ListItem>
-                      ))}
-                    </List>
-                  )}
-
-                  <Box sx={{ mt: 3, display: 'flex', flexDirection: 'column', gap: 1 }}>
-                    <Button
-                      variant="contained"
-                      startIcon={<Download />}
-                      onClick={handleDownloadPDF}
-                      fullWidth
-                    >
-                      Download PDF
-                    </Button>
-                    <Button
-                      variant="outlined"
-                      onClick={handleStartOver}
-                      fullWidth
-                    >
-                      Start Over
-                    </Button>
-                  </Box>
-                </CardContent>
-              </Card>
-            </Grid>
-
-            {/* Optimized Resume Preview */}
-            <Grid item xs={12} md={8}>
-              <Card>
-                <CardContent>
-                  <Typography variant="h6" gutterBottom sx={{ mb: 3 }}>
-                    Your Optimized Resume
-                  </Typography>
-
-                  {/* Personal Info */}
-                  {optimizedResume.personalInfo && (
-                    <Box sx={{ mb: 3, pb: 2, borderBottom: '2px solid', borderColor: 'divider' }}>
-                      <Typography variant="h5" sx={{ fontWeight: 700, mb: 1 }}>
-                        {optimizedResume.personalInfo.name}
-                      </Typography>
-                      <Typography variant="body2" color="text.secondary">
-                        {optimizedResume.personalInfo.email} | {optimizedResume.personalInfo.phone}
-                      </Typography>
-                      <Typography variant="body2" color="text.secondary">
-                        {optimizedResume.personalInfo.location}
-                        {optimizedResume.personalInfo.linkedin && ` | ${optimizedResume.personalInfo.linkedin}`}
-                      </Typography>
-                    </Box>
-                  )}
-
-                  {/* Summary */}
-                  {optimizedResume.summary && (
-                    <Accordion defaultExpanded>
-                      <AccordionSummary expandIcon={<ExpandMore />}>
-                        <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>
-                          Professional Summary
-                        </Typography>
-                      </AccordionSummary>
-                      <AccordionDetails>
-                        <Typography variant="body2">
-                          {optimizedResume.summary}
-                        </Typography>
-                      </AccordionDetails>
-                    </Accordion>
-                  )}
-
-                  {/* Experience */}
-                  {optimizedResume.experience && optimizedResume.experience.length > 0 && (
-                    <Accordion defaultExpanded>
-                      <AccordionSummary expandIcon={<ExpandMore />}>
-                        <Typography variant="subtitle1" sx={{ fontWeight: 600, display: 'flex', alignItems: 'center', gap: 1 }}>
-                          <Work fontSize="small" />
-                          Experience
-                        </Typography>
-                      </AccordionSummary>
-                      <AccordionDetails>
-                        {optimizedResume.experience.map((exp, index) => (
-                          <Box key={index} sx={{ mb: 3 }}>
-                            <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>
-                              {exp.position} | {exp.company}
-                            </Typography>
-                            <Typography variant="caption" color="text.secondary" display="block" gutterBottom>
-                              {exp.startDate} - {exp.endDate} • {exp.location}
-                            </Typography>
-                            <List dense sx={{ mt: 1 }}>
-                              {exp.achievements?.map((achievement, idx) => (
-                                <ListItem key={idx} sx={{ pl: 0, py: 0.5 }}>
-                                  <Typography variant="body2">• {achievement}</Typography>
-                                </ListItem>
-                              ))}
-                            </List>
-                          </Box>
-                        ))}
-                      </AccordionDetails>
-                    </Accordion>
-                  )}
-
-                  {/* Skills */}
-                  {optimizedResume.skills && (
-                    <Accordion defaultExpanded>
-                      <AccordionSummary expandIcon={<ExpandMore />}>
-                        <Typography variant="subtitle1" sx={{ fontWeight: 600, display: 'flex', alignItems: 'center', gap: 1 }}>
-                          <Code fontSize="small" />
-                          Skills
-                        </Typography>
-                      </AccordionSummary>
-                      <AccordionDetails>
-                        {typeof optimizedResume.skills === 'object' && !Array.isArray(optimizedResume.skills) ? (
-                          Object.entries(optimizedResume.skills).map(([category, skills]) => (
-                            <Box key={category} sx={{ mb: 2 }}>
-                              <Typography variant="caption" sx={{ fontWeight: 600, textTransform: 'capitalize', display: 'block', mb: 0.5 }}>
-                                {category}:
-                              </Typography>
-                              <Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap' }}>
-                                {Array.isArray(skills) && skills.map((skill, idx) => (
-                                  <Chip key={idx} label={skill} size="small" variant="outlined" />
-                                ))}
-                              </Box>
-                            </Box>
-                          ))
-                        ) : (
-                          <Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap' }}>
-                            {Array.isArray(optimizedResume.skills) && optimizedResume.skills.map((skill, idx) => (
-                              <Chip key={idx} label={skill} size="small" variant="outlined" />
-                            ))}
-                          </Box>
-                        )}
-                      </AccordionDetails>
-                    </Accordion>
-                  )}
-
-                  {/* Education */}
-                  {optimizedResume.education && optimizedResume.education.length > 0 && (
-                    <Accordion>
-                      <AccordionSummary expandIcon={<ExpandMore />}>
-                        <Typography variant="subtitle1" sx={{ fontWeight: 600, display: 'flex', alignItems: 'center', gap: 1 }}>
-                          <School fontSize="small" />
-                          Education
-                        </Typography>
-                      </AccordionSummary>
-                      <AccordionDetails>
-                        {optimizedResume.education.map((edu, index) => (
-                          <Box key={index} sx={{ mb: 2 }}>
-                            <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                              {edu.degree} {edu.fieldOfStudy && `in ${edu.fieldOfStudy}`}
-                            </Typography>
-                            <Typography variant="body2" color="text.secondary">
-                              {edu.institution} • {edu.graduationDate}
-                            </Typography>
-                            {edu.gpa && (
-                              <Typography variant="caption" color="text.secondary">
-                                GPA: {edu.gpa}
-                              </Typography>
-                            )}
-                          </Box>
-                        ))}
-                      </AccordionDetails>
-                    </Accordion>
-                  )}
-
-                  {/* Certifications */}
-                  {optimizedResume.certifications && optimizedResume.certifications.length > 0 && (
-                    <Accordion>
-                      <AccordionSummary expandIcon={<ExpandMore />}>
-                        <Typography variant="subtitle1" sx={{ fontWeight: 600, display: 'flex', alignItems: 'center', gap: 1 }}>
-                          <EmojiEvents fontSize="small" />
-                          Certifications
-                        </Typography>
-                      </AccordionSummary>
-                      <AccordionDetails>
-                        {optimizedResume.certifications.map((cert, index) => (
-                          <Typography key={index} variant="body2" sx={{ mb: 1 }}>
-                            <strong>{cert.name}</strong> - {cert.issuer} ({cert.date})
-                          </Typography>
-                        ))}
-                      </AccordionDetails>
-                    </Accordion>
-                  )}
-
-                  {/* Projects */}
-                  {optimizedResume.projects && optimizedResume.projects.length > 0 && (
-                    <Accordion>
-                      <AccordionSummary expandIcon={<ExpandMore />}>
-                        <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>
-                          Projects
-                        </Typography>
-                      </AccordionSummary>
-                      <AccordionDetails>
-                        {optimizedResume.projects.map((project, index) => (
-                          <Box key={index} sx={{ mb: 2 }}>
-                            <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                              {project.name}
-                            </Typography>
-                            <Typography variant="caption" color="primary" display="block" gutterBottom>
-                              {Array.isArray(project.technologies) ? project.technologies.join(', ') : project.technologies}
-                            </Typography>
-                            <Typography variant="body2" color="text.secondary">
-                              {project.description}
-                            </Typography>
-                          </Box>
-                        ))}
-                      </AccordionDetails>
-                    </Accordion>
-                  )}
-
-                  {/* Languages */}
-                  {optimizedResume.languages && optimizedResume.languages.length > 0 && (
-                    <Accordion>
-                      <AccordionSummary expandIcon={<ExpandMore />}>
-                        <Typography variant="subtitle1" sx={{ fontWeight: 600, display: 'flex', alignItems: 'center', gap: 1 }}>
-                          <Language fontSize="small" />
-                          Languages
-                        </Typography>
-                      </AccordionSummary>
-                      <AccordionDetails>
-                        {optimizedResume.languages.map((lang, index) => (
-                          <Typography key={index} variant="body2" sx={{ mb: 0.5 }}>
-                            {lang.name} - {lang.proficiency}
-                          </Typography>
-                        ))}
-                      </AccordionDetails>
-                    </Accordion>
-                  )}
-                </CardContent>
-              </Card>
-            </Grid>
-          </Grid>
-        )}
+        {step === 1 && renderInputForm()}
+        {step === 2 && generatedResume && renderResumePreview()}
       </Box>
     </Box>
   );
 };
 
-export default ResumeBuilderAI;
+export default ResumeBuilder_AI;

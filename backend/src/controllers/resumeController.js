@@ -1483,3 +1483,252 @@ Make the resume compelling, professional, and ATS-optimized!`;
   }
 };
 
+// NEW: Generate resume from text description using Gemini AI
+export const generateResumeFromText = async (req, res) => {
+  try {
+    const { 
+      aboutMe,
+      targetRole, 
+      yearsExperience, 
+      industry,
+      name,
+      email,
+      phone,
+      location
+    } = req.body;
+
+    if (!aboutMe || aboutMe.trim().length < 50) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please provide at least 50 characters about yourself'
+      });
+    }
+
+    console.log('🤖 Starting AI Resume Generation from Text...');
+    console.log('   About Me Length:', aboutMe.length);
+    console.log('   Target Role:', targetRole);
+    console.log('   Industry:', industry);
+
+    // Use Gemini AI to generate a professional resume
+    const generationPrompt = `You are an expert resume writer and career consultant. Based on the user's description, create a professional, ATS-optimized resume.
+
+USER'S INFORMATION:
+${aboutMe}
+
+ADDITIONAL DETAILS:
+- Name: ${name || 'Not provided'}
+- Email: ${email || 'Not provided'}
+- Phone: ${phone || 'Not provided'}
+- Location: ${location || 'Not provided'}
+- Target Role: ${targetRole || 'Not specified'}
+- Years of Experience: ${yearsExperience || 'Not specified'}
+- Industry: ${industry || 'Not specified'}
+
+CREATE A PROFESSIONAL RESUME WITH:
+
+1. **Personal Info**: Extract or infer from the description
+2. **Professional Summary**: Write a compelling 3-4 sentence summary highlighting:
+   - Years of experience and expertise
+   - Key skills and strengths
+   - Value proposition for ${targetRole || 'employers'}
+   - Quantifiable achievements when possible
+
+3. **Experience**: Based on the description, create 2-4 realistic work experiences:
+   - Each with company, position, dates, location
+   - 4-5 achievement-focused bullets per role
+   - Include metrics and quantifiable results
+   - Use strong action verbs (Led, Architected, Drove, Optimized)
+   - Show business impact
+
+4. **Skills**: Categorize relevant skills for ${targetRole || 'the role'}:
+   - Technical Skills (programming languages, technologies)
+   - Tools & Platforms
+   - Soft Skills (leadership, communication, etc.)
+
+5. **Education**: Infer or create realistic education background for the role
+
+6. **Projects** (optional): If mentioned, create 1-2 project descriptions with:
+   - Project name and brief description
+   - Technologies used
+   - Impact and outcomes
+
+7. **Certifications** (optional): Add relevant certifications for ${industry || 'the field'}
+
+Return ONLY valid JSON with this EXACT structure:
+{
+  "personalInfo": {
+    "name": "${name || 'Full Name'}",
+    "email": "${email || 'email@example.com'}",
+    "phone": "${phone || '(555) 123-4567'}",
+    "location": "${location || 'City, State'}",
+    "linkedin": "linkedin.com/in/username",
+    "github": "github.com/username",
+    "portfolio": "portfolio-url.com"
+  },
+  "summary": "Compelling 3-4 sentence professional summary with keywords and metrics",
+  "experience": [
+    {
+      "company": "Company Name",
+      "position": "Job Title",
+      "location": "City, State",
+      "startDate": "MM/YYYY",
+      "endDate": "MM/YYYY or Present",
+      "achievements": [
+        "Led cross-functional team of 10 engineers to deliver X, resulting in Y% improvement",
+        "Architected and implemented Z system, reducing costs by $XXk annually",
+        "Drove initiative that increased user engagement by XX%",
+        "Mentored 5 junior developers, improving team velocity by XX%"
+      ]
+    }
+  ],
+  "skills": {
+    "technical": ["Skill 1", "Skill 2", "Skill 3", "..."],
+    "tools": ["Tool 1", "Tool 2", "Tool 3", "..."],
+    "soft": ["Leadership", "Communication", "Problem Solving", "..."]
+  },
+  "education": [
+    {
+      "institution": "University Name",
+      "degree": "Bachelor of Science",
+      "fieldOfStudy": "Computer Science",
+      "graduationDate": "MM/YYYY",
+      "gpa": "3.8",
+      "honors": ["Dean's List", "Honors Program"]
+    }
+  ],
+  "certifications": [
+    {
+      "name": "AWS Certified Solutions Architect",
+      "issuer": "Amazon Web Services",
+      "date": "MM/YYYY"
+    }
+  ],
+  "projects": [
+    {
+      "name": "Project Name",
+      "description": "Built full-stack application that achieved X impact with Y users",
+      "technologies": ["React", "Node.js", "MongoDB", "AWS"],
+      "link": "github.com/username/project"
+    }
+  ],
+  "languages": [
+    {
+      "name": "English",
+      "proficiency": "Native"
+    }
+  ]
+}
+
+Make it professional, quantified, and ATS-optimized. Use realistic metrics and achievements based on the user's description!`;
+
+    const result = await GeminiService.generateCompletion([
+      { role: 'system', content: 'You are an expert resume writer who creates compelling, professional resumes that get results. Focus on quantifiable achievements and ATS optimization.' },
+      { role: 'user', content: generationPrompt }
+    ], {
+      temperature: 0.7,
+      maxTokens: 4000
+    });
+
+    console.log('✅ AI generation complete');
+
+    // Parse AI response
+    let generatedResume;
+    try {
+      let jsonContent = result.content.trim();
+      // Remove markdown code blocks if present
+      if (jsonContent.includes('```json')) {
+        jsonContent = jsonContent.split('```json')[1].split('```')[0].trim();
+      } else if (jsonContent.includes('```')) {
+        jsonContent = jsonContent.split('```')[1].split('```')[0].trim();
+      }
+      
+      generatedResume = JSON.parse(jsonContent);
+    } catch (parseError) {
+      console.error('Failed to parse AI response:', parseError);
+      console.log('Raw response:', result.content);
+      
+      return res.status(500).json({
+        success: false,
+        message: 'Failed to generate resume. Please try again with more detailed information.',
+        error: 'AI response parsing failed'
+      });
+    }
+
+    console.log('✅ Resume generation complete');
+
+    res.json({
+      success: true,
+      data: {
+        resume: generatedResume,
+        metadata: {
+          targetRole: targetRole || null,
+          industry: industry || null,
+          yearsExperience: yearsExperience || null,
+          generatedAt: new Date(),
+          inputLength: aboutMe.length
+        }
+      }
+    });
+
+  } catch (error) {
+    console.error('❌ Generate resume from text error:', error);
+    
+    res.status(500).json({
+      success: false,
+      message: 'Failed to generate resume',
+      error: error.message
+    });
+  }
+};
+
+// Generate PDF from resume data
+export const generateResumePDF = async (req, res) => {
+  try {
+    const { resumeData } = req.body;
+
+    if (!resumeData || !resumeData.personalInfo) {
+      return res.status(400).json({
+        success: false,
+        message: 'Resume data is required'
+      });
+    }
+
+    console.log('📝 Generating PDF from resume data...');
+
+    // Generate PDF
+    const outputFileName = `resume-${Date.now()}.pdf`;
+    const outputPath = path.join(__dirname, '../../uploads/resumes', outputFileName);
+    
+    await PDFGenerator.generateATSResumePDF(resumeData, outputPath);
+    
+    console.log('✅ PDF generated successfully:', outputFileName);
+
+    // Return the PDF file for download
+    res.download(outputPath, outputFileName, (err) => {
+      if (err) {
+        console.error('Download error:', err);
+        return res.status(500).json({
+          success: false,
+          message: 'Failed to download PDF'
+        });
+      }
+
+      console.log('✅ PDF sent to client');
+
+      // Optional: Clean up file after some time
+      setTimeout(() => {
+        fs.unlink(outputPath).catch(console.error);
+      }, 60000); // Delete after 1 minute
+    });
+
+  } catch (error) {
+    console.error('❌ Generate PDF error:', error);
+    
+    res.status(500).json({
+      success: false,
+      message: 'Failed to generate PDF',
+      error: error.message
+    });
+  }
+};
+
